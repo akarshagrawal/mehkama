@@ -45,7 +45,7 @@ The bridge uses [authorization code flow with PKCE](https://learn.microsoft.com/
 
 ## Run on this Mac
 
-The launcher uses Node 22.2+ with built-in zlib CRC32, Docker Compose and Colima. Leave the external drive mounted when running these commands. From the checkout root, run
+The launcher uses Node 22.2+ with built-in zlib CRC32, Docker Compose and Colima. From the checkout root, run
 
 ```sh
 sh hoonr/start.sh
