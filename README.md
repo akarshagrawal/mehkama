@@ -80,6 +80,14 @@ node --test hoonr/*.test.mjs
 
 The tests check map connectivity, return doors, playable stations, avatar sheets, Teams links and simulated Microsoft Graph responses. To contribute, work on a branch and open a pull request against `master`. Include the checks you ran and describe any changes to movement or room interactions.
 
+## Pull request checks
+
+Every pull request runs [Continuous Integration](.github/workflows/continuous_integration.yml). The checks cover the campus, Docker startup, secret scanning, Play builds and tests, and the other monorepo packages. The Docker check uses temporary settings and tests the signed-out Teams bridge. It never needs a Microsoft account.
+
+Keep your branch up to date with `master`. The **Mehkama PR gate** requires every validation job to succeed and waits for other checks on the revision. A maintainer must approve workflow runs from outside contributors. If a check fails, open **Checks** on your pull request and inspect the failed step. Push a fix to run the checks again.
+
+For the full upstream cross-browser suite, use **Actions → WorkAdventure browser matrix → Run workflow**. Publishing packages and deploying to upstream infrastructure are separate from PR validation.
+
 ## Credits and licensing
 
 Mehkama is a fork of [WorkAdventure](https://github.com/workadventure/workadventure). Thanks to the upstream contributors for the multiplayer engine, map tools and communication features.
