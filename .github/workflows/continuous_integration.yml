@@ -8,6 +8,12 @@ on:
       - master
       - develop
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -21,22 +27,24 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
 
       - name: "Install dependencies"
-        run: npm ci --workspace=workadventure-play
+        run: npm ci --include-workspace-root --workspace=workadventure-play --workspace=@workadventure/iframe-api-typings
 
       - name: "Install messages dependencies"
         run: npm ci
@@ -57,6 +65,7 @@ jobs:
       - name: "Build"
         run: npm run build
         env:
+          VITE_WIDE_CAMPUS: "true"
           PUSHER_URL: "//localhost:3000"
           ADMIN_URL: "//localhost:80"
           # upgrade RAM available to 16GB
@@ -92,7 +101,7 @@ jobs:
         working-directory: "play"
 
       - name: "Unit tests"
-        run: npm test
+        run: npm test -- --run
         working-directory: "play"
 
   continuous-integration-back:
@@ -102,17 +111,19 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
@@ -151,16 +162,18 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
@@ -207,16 +220,18 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
@@ -251,16 +266,18 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
@@ -299,17 +316,19 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
@@ -348,16 +367,18 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
@@ -383,16 +404,18 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
 
       - name: Install Protoc
-        uses: arduino/setup-protoc@v3
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           version: '3.x'
@@ -427,10 +450,12 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
@@ -467,10 +492,12 @@ jobs:
 
     steps:
       - name: "Checkout"
-        uses: "actions/checkout@v5"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: "Setup NodeJS"
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: "npm"
@@ -505,3 +532,155 @@ jobs:
       - name: "Prettier"
         run: npm run pretty-check
         working-directory: "tests"
+
+  campus:
+    name: Mehkama campus
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - name: Check launcher and script syntax
+        run: |
+          sh -n hoonr/start.sh
+          for file in hoonr/*.mjs hoonr/teams/*.mjs hoonr/web/*.mjs; do
+            node --check "$file"
+          done
+          node --input-type=module --check < hoonr/web/office.js
+      - name: Generate the campus and validate Compose without starting services
+        run: |
+          node hoonr/prepare.mjs
+          docker compose --project-directory hoonr config --quiet
+      - name: Test maps, activities, avatars and Microsoft integration
+        run: node --test hoonr/*.test.mjs
+
+  office:
+    name: Mehkama Docker smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: hoonr
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - name: Build and start the local stack with temporary keys
+        run: |
+          node prepare.mjs
+          docker compose up --build --wait --wait-timeout 180
+      - name: Verify the game, five maps and signed-out Teams bridge
+        run: |
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 3 http://localhost:8787/ping | grep -q pong
+          for room in garden office cafe games library; do
+            curl -fsS "http://localhost:8787/hoonr/$room.tmj" | jq -e '.type == "map" and (.layers | length > 0)' >/dev/null
+          done
+          curl -fsS http://localhost:8787/ms/status | jq -e '.signedIn == false and .configured == false'
+      - name: Stop the temporary stack
+        if: always()
+        run: docker compose down --volumes
+
+  secrets:
+    name: Mehkama secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the proposed commits for secrets and whitespace errors
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "$HEAD^{commit}" >/dev/null
+          if [[ "$BASE" == 0000000000000000000000000000000000000000 ]]; then
+            BASE=$(git rev-parse "$HEAD^")
+          fi
+          git rev-parse --verify "$BASE^{commit}" >/dev/null
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          # Use the scanner's own rules, not ignore files supplied by a pull request.
+          printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/rules.toml"
+          touch "$RUNNER_TEMP/.gitleaksignore"
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --config="$RUNNER_TEMP/rules.toml" \
+            --gitleaks-ignore-path="$RUNNER_TEMP/.gitleaksignore" --ignore-gitleaks-allow \
+            --log-opts="$BASE..$HEAD" .
+          git diff --check "$BASE...$HEAD"
+
+  required:
+    name: Mehkama PR gate
+    # Always report a failure when a dependency was cancelled, skipped or failed.
+    if: ${{ always() }}
+    needs:
+      - continuous-integration-play
+      - continuous-integration-back
+      - continuous-integration-lib-map-editor
+      - continuous-integration-lib-store-utils
+      - continuous-integration-shared-utils
+      - continuous-integration-map-storage
+      - check-env-docs
+      - continuous-integration-room-api-client
+      - continuous-integration-desktop
+      - continuous-integration-end-to-end-tests
+      - campus
+      - office
+      - secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      checks: read
+      statuses: read
+    steps:
+      - name: Require every validation job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        shell: python
+        run: |
+          import json
+          import os
+          import sys
+
+          results = json.loads(os.environ["RESULTS"])
+          for job, info in results.items():
+              print(job, info["result"])
+          if not results or any(info["result"] != "success" for info in results.values()):
+              sys.exit("All PR checks must succeed.")
+
+      # Path-specific workflows and external commit statuses can vary from PR to PR.
+      # Do not check out or execute PR code in this job.
+      - name: Wait for other checks reported on this revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit="repos/$GITHUB_REPOSITORY/commits/$REVISION"
+          for attempt in {1..60}; do
+            gh api --paginate "$commit/check-runs?filter=latest&per_page=100" \
+              --jq '.check_runs[] | select(.name != "Mehkama PR gate" or .app.slug != "github-actions") | .conclusion // "pending"' > checks.txt
+            gh api --paginate "$commit/status?per_page=100" --jq '.statuses[].state' >> checks.txt
+            if grep -Eqv '^(success|skipped|pending)$' checks.txt; then
+              echo "::error::Another check failed. Review this revision in the Checks tab."
+              exit 1
+            fi
+            if ! grep -qx pending checks.txt; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Other checks are still pending. Rerun this job after they finish."
+          exit 1

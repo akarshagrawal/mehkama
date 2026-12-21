@@ -15,6 +15,7 @@ concurrency:
 jobs:
 
   delete_namespace:
+    if: github.repository == 'workadventure/workadventure'
     runs-on: ubuntu-latest
 
     steps:
