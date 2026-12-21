@@ -1,0 +1,38 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #fcfbfe; color: #302941; font: 15px/1.5 system-ui, sans-serif; color-scheme: light }
+main { max-width: 460px; margin: auto; padding: clamp(16px, 6vw, 36px) }
+header { display: flex; align-items: center; gap: 14px; color: #645683; font: bold 14px monospace; letter-spacing: 2px }
+img { object-fit: none; object-position: center top; width: 32px; height: 32px; transform: scale(1.4); image-rendering: pixelated }
+h1 { margin: 16px 0 24px; font-size: 26px }
+fieldset { display: flex; padding: 4px; margin: 0 0 24px; background: #efebf7; border: 0; border-radius: 10px }
+legend, input[type=radio] { position: absolute; clip-path: inset(50%); width: 1px; height: 1px }
+fieldset label { flex: 1; padding: 8px; text-align: center; border-radius: 7px; cursor: pointer }
+fieldset label:has(:checked) { background: #dcd4f0 }
+fieldset label:focus-within, :focus-visible { outline: 2px solid #8062b3; outline-offset: 2px }
+input:not([type=radio],[type=checkbox]), textarea, button { display: block; width: 100%; font: inherit; margin: 6px 0; padding: 12px; border-radius: 8px; color: inherit; border: 1px solid #dcd6e6; background: #ffffff }
+small { display: block; color: #655d75; font-size: 13px }
+div { margin-top: 20px }
+button { background: #61498a; color: #ffffff; font-weight: 700; border: 0; cursor: pointer; margin: 24px 0 10px }
+button:hover { background: #513d77 }
+nav { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px }
+nav:not(:empty) { margin-bottom: 18px }
+nav a, summary { color: #61498a; font-size: 14px }
+nav button { margin: 0; padding: 4px 8px; background: #655685; color: white; font-size: 13px }
+nav button:hover { background: #493a65 }
+details { margin-top: 24px; border-top: 1px solid #e9e4f2; padding: 14px 0 }
+summary { cursor: pointer }
+#pin { margin-top: 14px }
+a { color: #5e428a; text-underline-offset: 3px }
+header a { margin-left: auto; font: 600 14px system-ui; letter-spacing: normal }
+h2 { font-size: 16px; margin: 0 0 4px }
+h3 { font-size: 14px; margin: 16px 0 4px }
+#account { padding: 16px; margin-bottom: 20px; background: #f3f0fa; border-radius: 12px; overflow-wrap: anywhere }
+#account details { margin-top: 10px; padding: 10px 0 0 }
+#account summary { font-weight: 600 }
+#account div { margin-top: 10px; font-size: 14px }
+#account ul { list-style: none; padding: 0; margin: 0; max-height: 190px; overflow: auto }
+#account li { border-top: 1px solid #ded7ec; padding: 8px 0 }
+#signed-in button { display: inline-block; width: auto; padding: 6px 12px; margin: 0 }
+#disconnect { background: transparent; color: #594575 }
+#disconnect:hover { text-decoration: underline }
+button:disabled { opacity: 0.6 }

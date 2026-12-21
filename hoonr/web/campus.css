@@ -1,0 +1,28 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #382c49; background: #fcfaff; font: 15px/1.45 system-ui, sans-serif }
+main { max-width: 1240px; margin: auto; padding: clamp(14px, 3vw, 36px) }
+header, nav { display: flex; gap: 16px; align-items: center; flex-wrap: wrap }
+strong { font-size: 26px; color: #684590; letter-spacing: -1px }
+header span { border-left: 1px solid #d9cfe4; padding-left: 16px; font-weight: 550 }
+nav { gap: 6px; margin: 20px 0 }
+button { cursor: pointer; padding: 10px 14px; border: 1px solid #e6ddef; color: inherit; background: white; font: inherit; font-weight: 550; border-radius: 10px }
+button:hover, button:focus-visible { border-color: #8460a6; background: #eee5f9 }
+button[aria-pressed=true], #visit { color: white; background: #614385; border-color: #614385 }
+nav [aria-current]::before { content: "●"; margin-right: 7px; font-size: 11px }
+section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(218px, 27%); gap: 24px; align-items: start }
+figure { margin: 0; position: relative }
+img { display: block; width: 100%; height: auto; border-radius: 12px }
+figure button, #places span { border-radius: 50%; width: 26px; height: 26px; display: inline-grid; place-items: center; font-size: 13px; font-weight: bold; background: #5a397e; color: white; padding: 0 }
+figure button { position: absolute; transform: translate(-50%, -50%); border: 2px solid white; box-shadow: 0 2px 6px #3d204f55 }
+figure button:hover, figure button:focus-visible { background: #2d1845; scale: 1.1 }
+h1 { font-size: 23px; margin: 0; letter-spacing: -.5px }
+p { margin: 7px 0 14px; color: #71667b; font-size: 14px }
+#places { display: grid; gap: 6px }
+#places button { text-align: left; padding: 7px 10px; font-size: 14px }
+#places span { margin-right: 9px; background: #f1eaf9; color: #67428c }
+#visit { margin-top: 14px; width: 100% }
+@media (max-width: 730px) {
+  section { grid-template-columns: 1fr; gap: 16px }
+  nav button { font-size: 13px; padding: 7px 10px }
+  #places { grid-template-columns: repeat(auto-fit,minmax(140px,1fr)) }
+}

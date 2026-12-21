@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Violet Run</title>
+  <link rel="stylesheet" href="play.css">
+  <style>
+    main { max-width: 690px }
+    canvas { image-rendering: pixelated; max-height: 63vh; width: auto; max-width:100%; margin:auto; aspect-ratio: 4 / 3 }
+    footer button { min-width: 24% }
+    #start { flex: 1 }
+  </style>
+</head>
+<body>
+<main>
+  <header><h1>Violet Run</h1><output id="score"></output></header>
+  <canvas width="320" height="240" aria-label="Three lane racing game"></canvas>
+  <footer>
+    <button id="left" aria-label="Steer left">← Left</button>
+    <button id="start" class="primary">Start race</button>
+    <button id="right" aria-label="Steer right">Right →</button>
+  </footer>
+  <p role="status">Use ← → or A and D to dodge traffic. Collect gold stars for an extra 50 m.</p>
+</main>
+<script type="module" src="race.mjs"></script>
+</body>
+</html>

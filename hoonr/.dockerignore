@@ -1,0 +1,8 @@
+*
+!web/
+!.generated/
+!office.conf
+.generated/*.png
+.generated/public/tileset*.png
+.generated/public/Special_Zones.png
+.generated/public/decor.png

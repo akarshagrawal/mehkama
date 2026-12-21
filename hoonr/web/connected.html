@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hoonr · Microsoft sign-in</title>
+  <link rel="stylesheet" href="teams.css">
+</head>
+<body>
+  <main>
+    <h1>Hoonr · Microsoft Teams</h1>
+    <p id="result">Sign-in failed or was cancelled. Check the registration, permissions and redirect URI, then try again in the Teams panel.</p>
+    <a href="/hoonr/teams.html">Return to Teams panel</a>
+  </main>
+  <script>
+    const success = location.hash === "#ok";
+    new BroadcastChannel("mehkama-ms").postMessage(success ? "connected" : "error");
+    if (success) {
+      document.getElementById("result").textContent = "Connected. You can close this tab and return to Hoonr.";
+      window.close();
+    }
+  </script>
+</body>
+</html>

@@ -3682,20 +3682,27 @@ ${escapedMessage}
             });
         });
 
-        iframeListener.registerAnswerer("triggerActionMessage", (message) =>
+        // A room change can unload a script before its leave-layer callback runs.
+        const roomPrompts = new Set<string>();
+        this.unsubscribers.push(() => {
+            for (const uuid of roomPrompts) popupStore.removePopup(uuid);
+        });
+        iframeListener.registerAnswerer("triggerActionMessage", (message) => {
+            roomPrompts.add(message.uuid);
             popupStore.addPopup(
                 PopUpTriggerActionMessage,
                 {
                     message: message.message,
                     onclick: () => {
+                        roomPrompts.delete(message.uuid);
                         popupStore.removePopup(message.uuid);
                         iframeListener.sendActionMessageTriggered(message.uuid);
                     },
                     userInputManager: this.userInputManager,
                 },
                 message.uuid,
-            ),
-        );
+            );
+        });
 
         iframeListener.registerAnswerer("triggerPlayerMessage", (message) =>
             this.CurrentPlayer.playText(message.uuid, message.message, undefined, () => {
@@ -3734,6 +3741,7 @@ ${escapedMessage}
         });
 
         iframeListener.registerAnswerer("removeActionMessage", (message) => {
+            roomPrompts.delete(message.uuid);
             popupStore.removePopup(message.uuid);
         });
 

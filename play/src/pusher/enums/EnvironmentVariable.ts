@@ -128,6 +128,8 @@ export const PROVIDE_DEFAULT_WOKA_TEXTURE: "no" | "random" | "fix" | undefined =
 // If set to the string "true", the /openapi route will return the OpenAPI definition and the swagger-ui/ route will display the documentation
 export const ENABLE_OPENAPI_ENDPOINT = env.ENABLE_OPENAPI_ENDPOINT;
 
+export const LOCAL_ROOM_LOGO = env.LOCAL_ROOM_LOGO || null;
+
 // The URL to use if the user is visiting the first time and hitting the "/" route.
 export const START_ROOM_URL: string = env.START_ROOM_URL || "/_/global/maps.workadventu.re/starter/map.json";
 export const FALLBACK_LOCALE: string | undefined = env.FALLBACK_LOCALE;

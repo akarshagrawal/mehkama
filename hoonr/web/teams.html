@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>Hoonr HQ · Microsoft Teams</title>
+  <link rel="stylesheet" href="teams.css">
+</head>
+<body>
+  <main>
+    <header><img src="mango.png" width="96" height="128" alt=""><span>HOONR HQ</span>
+      <a href="https://teams.microsoft.com/" target="_blank" rel="noopener noreferrer">Open Teams ↗</a>
+    </header>
+    <h1>Microsoft Teams</h1>
+    <nav aria-label="Pinned Teams links"></nav>
+    <section id="account">
+      <h2>Group chats &amp; calendar</h2>
+      <small id="sync-status" role="status">Checking connection…</small>
+      <details id="setup" hidden>
+        <summary>Connect Microsoft account</summary>
+        <form action="/ms/connect" method="post" target="_blank" rel="noopener" id="connect">
+          <div id="registration" hidden>
+            <p>In <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Microsoft Entra</a>, register a single-tenant app. Add a mobile and desktop platform with this redirect URI</p>
+            <code>http://localhost:8787/ms/callback</code>
+            <p>Add delegated Graph permissions <b>Chat.ReadBasic</b> and <b>Calendars.ReadBasic</b>. Copy the IDs from Overview. No secret is needed.</p>
+            <label>Application (client) ID<input name="client" maxlength="36" autocomplete="off"></label>
+            <label>Directory (tenant) ID<input name="tenant" maxlength="36" autocomplete="off"></label>
+          </div>
+          <button>Sign in with Microsoft ↗</button>
+          <small>Tokens stay in memory on this Mac for up to eight hours. Disconnect to clear them.</small>
+        </form>
+      </details>
+      <div id="signed-in" hidden>
+        <button id="sync">Refresh</button><button id="disconnect">Disconnect</button>
+        <h3>Next seven days</h3><ul id="events"></ul>
+        <h3>Group chats</h3><ul id="groups"></ul>
+      </div>
+    </section>
+    <form id="compose">
+      <fieldset>
+        <legend>What would you like to do?</legend>
+        <label><input type="radio" name="mode" value="chat" checked>Chat</label>
+        <label><input type="radio" name="mode" value="call">Call</label>
+        <label><input type="radio" name="mode" value="meeting">Meet</label>
+      </fieldset>
+      <label for="people">Work emails</label>
+      <input id="people" type="email" multiple required placeholder="name@example.org" autocomplete="off" maxlength="800">
+      <small id="hint">Separate addresses with commas.</small>
+      <div id="chat"><label for="message">Draft message</label>
+        <textarea rows="3" id="message" maxlength="600" placeholder="Free for a quick huddle?"></textarea></div>
+      <div id="call" hidden><label><input id="video" type="checkbox"> Start with video</label></div>
+      <div id="meeting" hidden><label for="subject">Meeting title</label>
+        <input id="subject" value="Hoonr team sync" maxlength="120"></div>
+      <button>Open chat in Teams ↗</button>
+      <small id="note">Review your draft in Teams before sending.</small>
+    </form>
+    <details id="pins">
+      <summary>Pin a channel or recurring meeting</summary>
+      <form id="pin">
+        <label for="destination">Link copied from Teams</label>
+        <input type="url" id="destination" required placeholder="https://teams.microsoft.com/…" autocomplete="off">
+        <small>Saved in this browser only. A new link replaces the previous one of its kind.</small>
+        <button>Pin link</button>
+      </form>
+    </details>
+    <small id="status" role="status"></small>
+  </main>
+  <script type="module" src="teams.mjs"></script>
+  <script type="module" src="sync.mjs"></script>
+</body>
+</html>

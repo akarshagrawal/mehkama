@@ -201,4 +201,5 @@ export class WaScaleManager {
     }
 }
 
-export const waScaleManager = new WaScaleManager(640 * 480, 196 * 196);
+const defaultArea = import.meta.env.VITE_WIDE_CAMPUS === "true" ? 1080 * 760 : 640 * 480;
+export const waScaleManager = new WaScaleManager(defaultArea, 196 * 196);

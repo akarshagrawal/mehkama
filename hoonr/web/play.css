@@ -1,0 +1,13 @@
+@import url('campus.css');
+body { background: #fbf9ff }
+main { max-width: 820px; margin: auto; text-align: center; padding: clamp(12px, 4vw, 30px) }
+h1 { font-size: 28px; color: #3a2954 }
+header,footer { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap }
+header { margin-bottom: 16px }
+footer { margin-top: 16px }
+button { font-weight: 600; padding: 9px 14px; touch-action: manipulation }
+button.primary,button[aria-pressed=true] { background: #66498d; color: white; border-color: #57407b }
+button:disabled { opacity: .55; cursor: default }
+canvas { width: 100%; display:block; border-radius: 14px; touch-action: none }
+output { font: bold 14px ui-monospace,monospace; color:#684690 }
+kbd { font-family: inherit; font-size: 13px; font-weight: 500; opacity:.8 }

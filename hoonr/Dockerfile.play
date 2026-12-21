@@ -1,0 +1,15 @@
+ARG WA_VERSION
+FROM thecodingmachine/workadventure-play:${WA_VERSION} AS client
+USER root
+WORKDIR /usr/src
+COPY .generated/patches/ patches/
+RUN npm ci --include=dev --include-workspace-root --workspace=workadventure-play --workspace=@workadventure/iframe-api-typings --no-audit --no-fund && test -x node_modules/.bin/vite
+WORKDIR /usr/src/play
+COPY .generated/front/ src/front/
+ENV VITE_WIDE_CAMPUS=true GENERATE_SOURCEMAP=false NODE_OPTIONS=--max-old-space-size=4700 RAYON_NUM_THREADS=3
+RUN npm run build
+
+FROM thecodingmachine/workadventure-play:${WA_VERSION}
+COPY --from=client --chown=node:node /usr/src/play/dist/public/ /usr/src/play/dist/public/
+COPY --chown=node:node .generated/woka.json /usr/src/play/src/pusher/data/woka.json
+COPY --chown=node:node .generated/pusher/ /usr/src/play/src/pusher/

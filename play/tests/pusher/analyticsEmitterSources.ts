@@ -1,6 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { ANALYTICS_EVENT_CATALOG, timedAnalyticsEventDefinition } from "@workadventure/messages";
+
+// OnboardingWiring runs under jsdom, where Vite externalizes static Node imports.
+// Both suites need the real filesystem to inspect the application's source files.
+const { readFileSync, readdirSync } = process.getBuiltinModule("fs");
+const { join, resolve } = process.getBuiltinModule("path");
 
 /**
  * The analytics event names the code sends, read off its sources. Shared by the catalog test and the onboarding wiring

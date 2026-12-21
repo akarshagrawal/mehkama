@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Corner pocket</title>
+  <link rel="stylesheet" href="play.css">
+  <style>canvas { cursor:crosshair } p { margin: 12px 0 } main { max-width:min(880px,145vh) }</style>
+</head>
+<body>
+<main>
+  <header><h1>Corner pocket</h1><output id="score"></output></header>
+  <canvas width="800" height="440" aria-label="Drag back from the white cue ball to take a shot"></canvas>
+  <p role="status"></p>
+  <footer>
+    <div><button id="solo" aria-pressed="true">Solo</button> <button id="two" aria-pressed="false">Two players · Pass &amp; play</button></div>
+    <button id="reset" class="primary">Rack again</button>
+  </footer>
+  <p>Pot a ball to keep your turn. A scratch passes the turn and returns the cue ball.</p>
+</main>
+<script type="module" src="pool.mjs"></script>
+</body>
+</html>
