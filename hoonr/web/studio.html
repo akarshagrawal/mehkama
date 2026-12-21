@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Music studio</title>
+  <link rel="stylesheet" href="play.css">
+  <style>
+    header div { display:flex; gap:6px }
+    #instrument { display:flex; position:relative; user-select:none; touch-action:none; isolation:isolate; border:solid #33273d; border-width:15px 10px 10px; border-radius:12px; overflow:hidden; background:#33273d }
+    #instrument button { touch-action:none; flex:1; padding:0 0 14px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:6px; font-size:12px; border:1px solid #44324d; border-radius:0 0 6px 6px; height:clamp(140px,35vh,260px); background:linear-gradient(#e8e0f1,#fff 22%); box-shadow:inset 0 -6px #dad3df }
+    #instrument .sharp { position:absolute; top:0; z-index:1; width:4.8%; height:59%; transform:translateX(-50%); color:white; background:linear-gradient(#261f32,#4a4057); box-shadow:inset 0 -6px #191423,0 3px 3px #1d142855 }
+    #instrument.drums { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; border-width:12px }
+    #instrument.drums button { border-radius:10px; background:#dfcef8; height:clamp(78px,18vh,135px); font-size:17px; box-shadow:inset 0 -7px #b297d7; padding:6px; justify-content:center }
+    #instrument.drums button:nth-child(2n) { background:#f6dfc3; box-shadow:inset 0 -7px #d3b599 }
+    #instrument button.active { background:#ad88de; color:#fff; box-shadow:inset 0 -3px #855eac }
+    #record[aria-pressed=true] { background:#a83c63 }
+    @media(max-width:540px){#instrument kbd{font-size:10px} #instrument button{font-size:10px} #instrument .sharp span{display:none}}
+  </style>
+</head>
+<body>
+<main>
+  <header><h1>Music studio</h1><div><button id="piano">Piano</button><button id="drums">Drums</button></div></header>
+  <p id="instructions"></p>
+  <div id="instrument"></div>
+  <footer>
+    <div><button id="record" aria-pressed="false">Record loop</button> <button id="loop" disabled>Play loop</button></div>
+    <output id="state" aria-live="polite">Ready</output>
+    <label>Volume <input type="range" aria-label="Volume" min="0" max="100" value="55"></label>
+  </footer>
+  <p>Record up to 15 seconds, then play along on either instrument. Your loop stays in this window.</p>
+</main>
+<script type="module" src="studio.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pocket pairs</title>
+  <link rel="stylesheet" href="campus.css">
+  <style>
+    main { max-width: min(540px, 85vh); text-align: center; padding: 16px }
+    #board { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 16px }
+    #board button { padding: 0; aspect-ratio: 1; background: #67468f; color: white; font: bold 25px monospace; box-shadow: inset 0 -5px #452b67 }
+    #board button:hover { outline: 3px solid #cfb5f0 }
+    #board .up { background: #f2ebf9; box-shadow: inset 0 -4px #ddd1f1 }
+    #board .matched { background: #dcf5e9; box-shadow: inset 0 -4px #b4e1cc }
+    #board span { display:block; width:100%; height:100%; background-size:300% 400%; background-position:center top; image-rendering:pixelated }
+  </style>
+</head>
+<body>
+  <main><h1>Pocket pairs</h1><p role="status"></p><div id="board"></div><button id="reset">Shuffle & play again</button></main>
+  <script type="module" src="arcade.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Local output includes browser previews and generated assets.
+.generated/
+
+# Local configuration, credentials and log files
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.log

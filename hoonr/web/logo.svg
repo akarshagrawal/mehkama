@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 82" role="img" aria-label="Mehkama, Hoonr HQ">
+  <g shape-rendering="crispEdges">
+    <path fill="#382f52" d="M5 23h9v-9h9V5h27v9h9v9h9v45H5z"/>
+    <path fill="#c6b6eb" d="M9 26h9v-9h9V9h19v8h9v9h9v9H9z"/>
+    <path fill="#fcf3de" d="M14 35h45v28H14z"/>
+    <path fill="#473958" d="M20 40h7v8h-7zm26 0h7v8h-7zM31 47h11v16H31z"/>
+    <path fill="#b3a2db" d="M14 55h13v8H14zm32 0h13v8H46z"/>
+  </g>
+  <text x="81" y="46" fill="#fff9ea" font-family="system-ui,sans-serif" font-weight="850" font-size="49" letter-spacing="-2">Mehkama</text>
+  <text x="85" y="69" fill="#d5c8f4" font-family="monospace" font-size="15" font-weight="bold" letter-spacing="5">HOONR HQ</text>
+</svg>

@@ -57,6 +57,8 @@ export abstract class Character extends Container implements OutlineableInterfac
     private readonly movedSubject = new Subject<PositionInterface>();
     public readonly moved$ = this.movedSubject.asObservable();
 
+    private readonly avatarLayer: Container;
+    private readonly extraHeight: number;
     private bubble: RenderTexture | null | DOMElement = null;
     private usernameDisplay: UsernameDisplay | undefined;
     private availabilityStatus: AvailabilityStatusType = AvailabilityStatus.ONLINE;
@@ -104,6 +106,16 @@ export abstract class Character extends Container implements OutlineableInterfac
     ) {
         super(scene, x, y /*, texture, frame*/);
         this.scene = scene;
+        // Scale only the artwork. Keep physics, pathfinding and profile snapshots at native size.
+        const requestedScale = scene.mapFile?.properties?.find((property) => property.name === "avatarScale")?.value;
+        const scale =
+            typeof requestedScale === "number" && requestedScale >= 1 && requestedScale <= 5 ? requestedScale : 1;
+        this.extraHeight = 32 * (scale - 1);
+        this.avatarLayer = new Container(scene, 0, -this.extraHeight / 2).setScale(scale);
+        if (scale > 1) {
+            this.avatarLayer.add(new Phaser.GameObjects.Ellipse(scene, 0, 14, 16, 3.5, 0x39243a, 0.22));
+        }
+        this.add(this.avatarLayer);
         this.playerName = name;
         this.invisible = true;
         this.clickable = false;
@@ -187,7 +199,7 @@ export abstract class Character extends Container implements OutlineableInterfac
             this.usernameDisplay = new UsernameDisplay(
                 scene,
                 this.x,
-                this.y + playerNameY,
+                this.y + playerNameY - this.extraHeight,
                 this.playerName,
                 playerNameOutlineColor,
             );
@@ -204,7 +216,7 @@ export abstract class Character extends Container implements OutlineableInterfac
 
         if (isClickable) {
             this.setInteractive({
-                hitArea: new Circle(8, 8, interactiveRadius),
+                hitArea: this.avatarHitArea(),
                 hitAreaCallback: Circle.Contains, //eslint-disable-line @typescript-eslint/unbound-method
                 useHandCursor: true,
             });
@@ -261,6 +273,10 @@ export abstract class Character extends Container implements OutlineableInterfac
         }
     }
 
+    private avatarHitArea(): Circle {
+        return new Circle(8, 8 - this.extraHeight / 2, interactiveRadius + this.extraHeight / 2);
+    }
+
     public setClickable(clickable = true): void {
         if (this.clickable === clickable) {
             return;
@@ -268,7 +284,7 @@ export abstract class Character extends Container implements OutlineableInterfac
         this.clickable = clickable;
         if (clickable) {
             this.setInteractive({
-                hitArea: new Circle(8, 8, interactiveRadius),
+                hitArea: this.avatarHitArea(),
                 hitAreaCallback: Circle.Contains, //eslint-disable-line @typescript-eslint/unbound-method
                 useHandCursor: true,
             });
@@ -360,7 +376,7 @@ export abstract class Character extends Container implements OutlineableInterfac
                 throw new CharacterTextureError(`Texture "${texture}" not found`);
             }
             const sprite = new Sprite(this.scene, 0, 0, texture, frame);
-            this.add(sprite);
+            this.avatarLayer.add(sprite);
             // Phaser calls preUpdate on every active sprite of the update list each frame: only let it run while an
             // animation plays (the idle one completes after ~0.2 s). playAnimation() activates the sprite again.
             sprite.on(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sprite.setActive(false));
@@ -408,7 +424,7 @@ export abstract class Character extends Container implements OutlineableInterfac
     }
 
     protected updateUsernameDisplayPosition(x = this.x, y = this.y): void {
-        this.usernameDisplay?.setPosition(x, y + playerNameY);
+        this.usernameDisplay?.setPosition(x, y + playerNameY - this.extraHeight);
     }
 
     setPosition(x: number, y: number): this {
@@ -565,7 +581,7 @@ export abstract class Character extends Container implements OutlineableInterfac
                 this.bubble = new DOMElement(
                     this.scene,
                     0,
-                    0 - CHARACTER_BODY_HEIGHT / 2 - 50,
+                    -this.extraHeight - CHARACTER_BODY_HEIGHT / 2 - 50,
                     speechBubble.getElement(),
                 );
                 this.add(this.bubble);
@@ -581,7 +597,7 @@ export abstract class Character extends Container implements OutlineableInterfac
                     fillColor: 0xffffff,
                     fillAlpha: 0.8,
                 }).getElement();
-                this.bubble = new DOMElement(this.scene, 0, 0 - CHARACTER_BODY_HEIGHT / 2 - 70, thinkElement);
+                this.bubble = new DOMElement(this.scene, 0, -this.extraHeight - CHARACTER_BODY_HEIGHT / 2 - 70, thinkElement);
                 this.add(this.bubble);
                 break;
             }
@@ -607,7 +623,7 @@ export abstract class Character extends Container implements OutlineableInterfac
 
     playEmote(emote: string) {
         this.cancelPreviousEmote();
-        const emoteY = -45;
+        const emoteY = -45 - this.extraHeight;
         const span = document.createElement("span");
         // The emote comes from another player: it is plain text (an emoji) and must never be interpreted as HTML.
         span.textContent = emote;
@@ -642,7 +658,7 @@ export abstract class Character extends Container implements OutlineableInterfac
             text,
             this.scene,
             -1,
-            -30 + this.texts.size * 2,
+            -30 - this.extraHeight + this.texts.size * 2,
             callback,
             type,
             escapeCallback,
@@ -650,9 +666,9 @@ export abstract class Character extends Container implements OutlineableInterfac
         this.add(speechDomElement);
         this.texts.set(id, speechDomElement);
 
-        let y = -60 + this.texts.size * 2;
+        let y = -60 - this.extraHeight + this.texts.size * 2;
         if (escapeCallback !== undefined) {
-            y = -70 + this.texts.size * 2;
+            y = -70 - this.extraHeight + this.texts.size * 2;
         }
         speechDomElement.play(-1, y, duration, (id) => {
             this.destroyText(id);
