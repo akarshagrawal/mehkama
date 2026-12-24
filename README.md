@@ -21,7 +21,13 @@ sh hoonr/start.sh
 The first run downloads the base images, generates the maps and local keys, and builds the client. When the launcher reports that the office is ready, open **[localhost:8787](http://localhost:8787/)** in Chrome. Pick a display name and an avatar, then review your camera and microphone settings.
 
 > [!TIP]
-> To try proximity chat on one Mac, join from a second browser profile or an incognito window. Bring both avatars close together in the same room. Mute one microphone to avoid feedback.
+> To try a call on one Mac, join from a second browser profile or an incognito window. Mute one microphone to avoid feedback.
+
+## Talk in the office
+
+Open **Office chat** at the bottom left. Choose **Room** to reach everyone on this map, or select a person in view for a direct message. From a direct conversation, choose **Invite to an audio or video chat**. The recipient can choose **Walk over to join**.
+
+You can also walk up to someone. A circle marks the conversation. Use **Nearby chat** to type to the group and the microphone and camera buttons in the top bar to control what you share. Walk away to disconnect. Anyone nearby can join, up to four people. [How messages and invitations work](hoonr/README.md#office-chat-and-calls)
 
 The launcher uses the `colima` Docker context and [campus Compose file](hoonr/compose.yaml). Running Compose at the repository root starts the upstream development environment instead.
 

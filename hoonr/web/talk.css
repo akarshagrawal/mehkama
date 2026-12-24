@@ -1,0 +1,37 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; padding: 8px; color: #352c49; font: 14px/1.4 system-ui, sans-serif }
+button, input, select { color: inherit; font: inherit; border: 0; border-radius: 10px; padding: 9px 12px; min-width: 0 }
+button, select { cursor: pointer; font-weight: 600; background: #f1edf8 }
+button:hover, select:hover { filter: brightness(.95) }
+button:disabled { cursor: default; opacity: .6 }
+:focus-visible { outline: 2px solid #8658c0; outline-offset: 1px }
+#launcher, main { border: 1px solid #ded7eb; background: #fefeff; box-shadow: 0 3px 8px #21133a2b }
+#launcher { display: flex; gap: 8px; align-items: center; border-radius: 24px; height: 43px; padding: 0 14px }
+#launcher svg { color: #6c4a96 }
+#unread { border-radius: 14px; background: #62448b; color: white; font-size: 11px; padding: 2px 6px }
+main { height: calc(100vh - 16px); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px }
+header, form, #channels, #nearby { display: flex; align-items: center; gap: 8px }
+header { justify-content: space-between }
+small { display: block; font-size: 10px; color: #745198; letter-spacing: 1.3px; text-transform: uppercase; font-weight: 700 }
+h1, p { margin: 0 }
+h1 { font-size: 21px; letter-spacing: -.6px }
+#close { padding: 0 10px; font-size: 22px; line-height: 32px; border-radius: 50% }
+#nearby { background: #eeeff8; text-align: left; padding: 11px }
+#nearby strong { white-space: nowrap; color: #57427f }
+#nearby span, #audience, footer, #status { font-size: 12px; color: #645a75; font-weight: 450 }
+#channels select, input { flex: 1 }
+#room[aria-pressed=true], select.active, #send, .join { background: #64468c; color: white }
+#messages { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; padding: 4px 0 }
+article { margin-bottom: 12px }
+article b { display: block; font-size: 12px; color: #695580; margin: 0 4px 4px }
+article p { display: inline-block; text-align: left; background: #f4f2f7; border-radius: 4px 12px 12px; padding: 8px 11px; max-width: 94%; white-space: pre-wrap }
+.mine { text-align: right }
+.mine p { border-radius: 12px 4px 12px 12px; background: #ece4f8 }
+.join { display: block; margin-top: 5px }
+#status:empty { display: none }
+#status { color: #883f43 }
+#invite { color: #5d4086; font-size: 13px }
+input { border: 1px solid #dbd2e7; background: #fcfbff }
+footer { font-size: 11px }
+@media (max-height:430px) { footer, small, #nearby span { display: none } main { padding: 10px; gap: 6px } }
