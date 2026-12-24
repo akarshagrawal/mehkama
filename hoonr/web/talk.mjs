@@ -1,6 +1,15 @@
 import { contactLabels, eventName, readMessage, sendMessage, meetingSpot } from "./conversations.mjs";
 
 const $ = id => document.getElementById(id);
+// The meeting API maintains the participant list as visitors join and leave.
+let proximity, leaveSubscription;
+const joinedWith = id => proximity?.participants.some(player => player.playerId === id);
+const joinSubscription = WA.player.meetings.onJoin().subscribe(meeting => {
+    if (meeting.kind !== "default" && meeting.kind !== "proximity") return;
+    leaveSubscription?.unsubscribe();
+    proximity = meeting;
+    leaveSubscription = meeting.onLeave().subscribe(() => { proximity = undefined; });
+});
 await WA.onInit();
 const panel = (await WA.ui.website.getAll()).find(item => item.url === location.href);
 const map = await fetch(WA.room.mapURL).then(response => response.json());
@@ -41,24 +50,34 @@ function refresh() {
     $("send").disabled = $("text").disabled = thread !== null && !current;
 }
 
-async function join(id) {
-    const target = WA.players.get(id);
+async function join({ thread: id, peers = [] }) {
     if (walking) return;
-    if (!target) {
+    if (!WA.players.get(id)) {
         $("status").textContent = "They’re out of view. Try again when they return.";
         return;
     }
     walking = true;
     try {
-        const from = await WA.player.getPosition();
-        const spot = meetingSpot(map, target.position, from);
-        if (!spot || !WA.players.get(id)) throw Error();
-        $("status").textContent = "Walking over…";
-        const result = await WA.player.moveTo(spot.x, spot.y);
-        if (result.cancelled) throw Error();
-        $("status").textContent = "Stay close to talk. Check your mic and camera above.";
+        if (!joinedWith(id)) {
+            const from = await WA.player.getPosition();
+            const target = WA.players.get(id);
+            if (!target) throw Error();
+            const positions = [...new Set(peers)].map(peer => WA.players.get(peer)?.position);
+            const spot = meetingSpot(map, target.position, from, positions);
+            if (!spot) throw Error();
+            $("status").textContent = "Walking over…";
+            const result = await WA.player.moveTo(spot.x, spot.y);
+            if (result.cancelled) throw Error();
+            // Joining is asynchronous and a full or locked group may reject us.
+            for (let i = 0; i < 40 && !joinedWith(id) && WA.players.get(id); i++) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+        }
+        if (thread === id) $("status").textContent = joinedWith(id)
+            ? "You’re in the same circle. Check your mic and camera above."
+            : "Couldn’t confirm the call. Move closer or check whether the group is full or locked.";
     } catch {
-        $("status").textContent = "Couldn’t walk there. Move closer and try again.";
+        if (thread === id) $("status").textContent = "Couldn’t walk there. Move closer and try again.";
     } finally {
         walking = false;
     }
@@ -80,7 +99,7 @@ function render() {
             const button = document.createElement("button");
             button.className = "join";
             button.textContent = "Walk over to join";
-            button.onclick = () => join(item.thread);
+            button.onclick = () => join(item);
             row.append(button);
         }
         list.append(row);
@@ -124,7 +143,7 @@ function add(item) {
 async function send(invite) {
     const destination = thread, text = $("text").value;
     try {
-        const item = await sendMessage(WA, destination, text, invite);
+        const item = await sendMessage(WA, destination, text, invite, proximity);
         add(item);
         if (thread === destination) {
             $("status").textContent = "";
@@ -136,6 +155,7 @@ async function send(invite) {
 }
 
 const subscriptions = [
+    joinSubscription,
     WA.event.on(eventName).subscribe(event => {
         const item = readMessage(event, WA.player.playerId, WA.players.get(event.senderId));
         if (item) add({ ...item, unread: true });
@@ -143,7 +163,10 @@ const subscriptions = [
     WA.players.onPlayerEnters.subscribe(refresh),
     WA.players.onPlayerLeaves.subscribe(refresh),
 ];
-window.addEventListener("pagehide", () => subscriptions.forEach(sub => sub.unsubscribe()), { once: true });
+window.addEventListener("pagehide", () => {
+    leaveSubscription?.unsubscribe();
+    subscriptions.forEach(sub => sub.unsubscribe());
+}, { once: true });
 $("launcher").onclick = () => show(true);
 $("launcher").disabled = false;
 $("close").onclick = () => show(false);

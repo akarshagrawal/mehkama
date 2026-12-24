@@ -47,6 +47,25 @@ test("messages use the sender ID from the server, ignore echoes and reject inval
     assert.ok(!("x" in request) && !("y" in request));
 });
 
+test("an invitation targets an existing group's center using local player positions", async () => {
+    const map = JSON.parse(readFileSync(new URL("./.generated/public/garden.tmj", import.meta.url)));
+    const inviter = { x: 752, y: 624 }, peer = { x: 720, y: 624 }, from = { x: 816, y: 656 };
+    let payload;
+    const recipient = { sendEvent: async (_, data) => { payload = data; } };
+    const api = { players: { get: () => recipient } };
+    await sendMessage(api, 9, "", true, { participants: [{ playerId: 7, position: peer }] });
+    assert.deepEqual(payload, { kind: "invite", text: "", to: 9, peers: [7] });
+    const item = readMessage({ senderId: 8, data: payload }, 9);
+    const positions = new Map([[7, peer]]);
+    const spot = meetingSpot(map, inviter, from, item.peers.map(id => positions.get(id)));
+    // The engine subtracts the character's 16px collider offset from a moveTo destination.
+    assert.ok(Math.hypot(spot.x - 736, spot.y - 16 - 624) <= 48);
+    assert.deepEqual(meetingSpot(map, inviter, from, [undefined, { x: 0, y: 0 }]),
+        meetingSpot(map, inviter, from));
+    const invalid = readMessage({ senderId: 8, data: { ...payload, peers: [8, 9, "7"] } }, 9);
+    assert.deepEqual(invalid.peers, []);
+});
+
 test("meeting invitations stop within conversation range on clear tiles across all five maps", () => {
     for (const [id, area] of Object.entries(world)) {
         const map = JSON.parse(readFileSync(new URL("./.generated/public/" + id + ".tmj", import.meta.url)));
@@ -54,7 +73,7 @@ test("meeting invitations stop within conversation range on clear tiles across a
             const target = { x: x * 32 + 16, y: y * 32 + 16 };
             const spot = meetingSpot(map, target, { x: 500, y: 400 });
             assert.ok(spot, name);
-            const distance = Math.hypot(spot.x - target.x, spot.y - target.y);
+            const distance = Math.hypot(spot.x - target.x, spot.y - 16 - target.y);
             assert.ok(distance > 0 && distance < 64, name);
             const at = Math.floor(spot.y / 32) * map.width + Math.floor(spot.x / 32);
             for (const layer of map.layers) {
