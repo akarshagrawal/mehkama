@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hoonr HQ · AI agents</title>
+  <link rel="stylesheet" href="teams.css">
+  <link rel="stylesheet" href="agents.css">
+</head>
+<body>
+  <main>
+    <div id="problem" role="alert" hidden><p></p><code hidden></code><button type="button">Try again</button></div>
+    <section id="list" hidden>
+      <h1>AI agents</h1>
+      <p id="empty">Make an agent, give it a desk and chat with it. It runs on this computer with your own Claude or ChatGPT plan, and only you can see it.</p>
+      <ul></ul>
+      <a class="button" href="#new">New agent</a>
+    </section>
+    <form id="edit" hidden>
+      <a href="#">← All agents</a>
+      <h1></h1>
+      <label>Name<input name="name" required maxlength="24" autocomplete="off"></label>
+      <fieldset id="characters"><legend>Character</legend></fieldset>
+      <label>Desk<select name="desk"></select></label>
+      <label>Instructions<textarea name="instructions" rows="5" maxlength="4000" placeholder="You help the team write clear release notes. Ask who the reader is before you start."></textarea></label>
+      <div id="folders" role="group" aria-labelledby="folders-title" aria-describedby="folders-help">
+        <b id="folders-title">Folders it can use</b>
+        <ul></ul>
+        <button type="button">Choose folder…</button>
+        <small id="folders-help">Without a folder, the agent is chat only. With <b>Ask before editing</b>, it shows you every change and saves only what you approve. With <b>Edit without asking</b>, it saves straight away and you can undo it: use that for notes and documents, not code. What it reads is sent to Claude or OpenAI with your own sign-in. Sign-ins, keys and .env files stay hidden.</small>
+      </div>
+      <label>Runs on<select name="harness"></select></label>
+      <div id="settings"></div>
+      <small id="settings-status" role="status"></small>
+      <div id="connectors" role="group" aria-labelledby="connectors-title" aria-describedby="connectors-help" hidden>
+        <b id="connectors-title">Connected tools it can use</b>
+        <ul></ul>
+        <small role="status"></small>
+        <small id="connectors-help">These are connected to your Claude account, and the agent uses them as you. It can look things up without asking, and shows you everything else before it happens. Tick only what it needs.</small>
+      </div>
+      <button>Save agent</button>
+      <button type="button" id="delete" class="quiet">Delete agent</button>
+    </form>
+    <section id="chat" hidden>
+      <nav><a href="#">← All agents</a><span><a id="change">Settings</a> · <button type="button" id="fresh">New chat</button></span></nav>
+      <header><img width="96" height="128" alt=""><div><h1></h1><small id="using"></small><button type="button" id="find">Show me in the office</button></div></header>
+      <div id="log" role="log" aria-live="polite" tabindex="0" aria-label="Conversation"></div>
+      <form id="write">
+        <label for="message">Message</label>
+        <textarea id="message" rows="2" maxlength="4000" required></textarea>
+        <button id="send">Send</button>
+        <button type="button" id="stop" hidden>Stop</button>
+      </form>
+      <small id="limits"></small>
+    </section>
+  </main>
+  <script type="module" src="agents.mjs"></script>
+</body>
+</html>

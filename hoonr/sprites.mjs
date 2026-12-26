@@ -1,6 +1,7 @@
 // 32px frames, left stride / idle / right stride. Rows follow Phaser's Player/Animation.ts.
 import { writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
+import { characters, desks, seat } from "./web/desks.mjs";
 
 function uint(value) {
     const bytes = Buffer.alloc(4);
@@ -176,6 +177,34 @@ export function makeAvatars(output) {
         sheet.save(output + "/" + file);
         return { id: "hoonr-" + name.toLowerCase(), name, url: "hoonr/" + file };
     });
+}
+
+// The chairs in the office art face the desks, so a seated person is seen from behind and the chair back hides
+// them from the shoulders down. Sizes are in map pixels, from the middle of the chair and the top of its back.
+function behindChair(x, y) {
+    const side = Math.abs(x), corner = 7;
+    if (y < 0 || side > 19) return false;
+    return side <= 19-corner || y >= corner || Math.hypot(side-(19-corner), corner-y) <= corner;
+}
+
+// Every character at every desk, for the AI agents. See web/desks.mjs.
+export function makeSeated(path) {
+    const atlas = canvas(desks.length*128,2*characters.length*128);
+    const palettes = Object.fromEntries(Object.entries(crew).map(([name,palette]) => [name.toLowerCase(),palette]));
+    for (const [half,facing] of [3,0].entries()) characters.forEach((name,index) => desks.forEach((_,desk) => {
+        const row = half*characters.length+index;
+        const { left, top, columns: [from,to] } = seat(desk);
+        draw({ pixel(x,y,color) {
+            for (let i=0; i<3; i++) for (let j=0; j<3; j++) {
+                // The frame is 96 wide with the chair in its middle. The chair back starts 54 down, and legs start at 69.
+                if (y-facing*32>=23 || behindChair(3*(x-32)+i-47.5,3*(y-facing*32)+j-54)) continue;
+                const at = left+3*(x-32)+i, column = Math.floor(at/32);
+                if (column<from || column>to) throw new RangeError(name + " does not fit at desk " + desk);
+                atlas.pixel(desk*128+at-Math.floor(left/32)*32,row*128+top%32+3*(y-facing*32)+j,color);
+            }
+        } }, palettes[name],facing,0);
+    }));
+    atlas.save(path);
 }
 
 // A single idle frame per character, at 3× scale for a quick art review.

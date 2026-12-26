@@ -63,7 +63,7 @@ export const world = {
         exits: [[16, 30, 20, 30], [27, 30, 31, 30]],
         places: {
             Reception: ["Reception", 23, 14], Chat: ["Teams lounge", 8, 12], Meet: ["Boardroom", 40, 13],
-            West: ["West desks", 8, 23], East: ["East desks", 39, 23], Tea: ["Coffee bar", 23, 26],
+            West: ["West desks", 8, 24], East: ["East desks", 39, 24], Tea: ["Coffee bar", 23, 26],
         },
         actions: { Lounge: [[4, 9, 13, 13]], Boardroom: [[36, 9, 45, 13]] },
     },

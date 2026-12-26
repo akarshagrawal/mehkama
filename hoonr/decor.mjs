@@ -1,5 +1,6 @@
 import { canvas } from "./sprites.mjs";
 import { buildings, world } from "./world.mjs";
+import { seatTiles } from "./web/desks.mjs";
 
 const width = 48, height = 32, size = 32;
 const index = (x, y) => y * width + x;
@@ -61,6 +62,8 @@ export function makeMap(id) {
     // Map the local artwork to one matching 32px tile per cell. The walk mesh stays independent.
     layer("Interior", Array.from({length:cells}, (_, i) => i+5));
     layer("Doorways", wayfinding);
+    // Filled by web/office.js, below people so that they pass in front.
+    if (id === "office") layer("Agents", Array(cells).fill(0));
     layers.push({ id: layers.length+1, type: "objectgroup", draworder: "topdown", name: "floorLayer",
         objects: [], opacity: 1, visible: true, x: 0, y: 0 });
     const tileset = (name, firstgid, columns, rows, tiles=[]) => ({
@@ -70,7 +73,8 @@ export function makeMap(id) {
     return { type:"map", orientation:"orthogonal", version:"1.9", tiledversion:"1.9.2",
         width, height, tilewidth:size, tileheight:size, layers, nextlayerid:layers.length+1,
         nextobjectid:1, infinite:false, renderorder:"right-down", compressionlevel:-1,
-        tilesets:[tileset("markers",1,4,1,[{id:0,properties:[prop("collides",true)]}]), tileset(id,5,width,height)],
+        tilesets:[tileset("markers",1,4,1,[{id:0,properties:[prop("collides",true)]}]), tileset(id,5,width,height),
+            ...(id === "office" ? [tileset("agents",seatTiles,width,2*height)] : [])],
         properties:[{name:"avatarScale",type:"float",value: {garden:2.65,office:3.15,cafe:4.25,games:4,library:4.5}[id]}, prop("mapCopyright","Mehkama · Hoonr campus"),prop("mapName",area.name),
             prop("mapImage",id+".png"),prop("mapDescription",area.description),prop("script","./office.js")] };
 }

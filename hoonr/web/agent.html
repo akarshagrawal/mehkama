@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AI agent</title>
+  <style>
+    /* Matches the campus page, otherwise the browser paints a white background. */
+    html { color-scheme: dark }
+    body { height: 108px; margin: 0; overflow: hidden; background: transparent; text-align: center; font: 600 10px/14px system-ui, sans-serif; cursor: pointer }
+    p { display: inline-block; box-sizing: border-box; max-width: 100%; margin: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 7px; background: #1b1730dd; color: #ffffff }
+    p::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: #55d38a }
+    .busy p::before { background: #ffb84d }
+  </style>
+</head>
+<body>
+  <p></p>
+  <script type="module">
+    const campus = new BroadcastChannel("mehkama-agents");
+    function draw() {
+        const agent = new URLSearchParams(location.hash.slice(1));
+        document.querySelector("p").textContent = "AI · " + agent.get("name") + (agent.has("waiting") ? " · needs you" : agent.has("busy") ? " …" : "");
+        document.body.classList.toggle("busy", agent.has("busy"));
+        // This page covers the character, so a click here cannot reach the map. Use it to open the chat.
+        document.body.onclick = () => campus.postMessage({ open: agent.get("id") });
+    }
+    window.onhashchange = draw;
+    draw();
+  </script>
+</body>
+</html>
