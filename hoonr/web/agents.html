@@ -32,6 +32,12 @@
       <label>Runs on<select name="harness"></select></label>
       <div id="settings"></div>
       <small id="settings-status" role="status"></small>
+      <div id="connectors" role="group" aria-labelledby="connectors-title" aria-describedby="connectors-help" hidden>
+        <b id="connectors-title">Connected tools it can use</b>
+        <ul></ul>
+        <small role="status"></small>
+        <small id="connectors-help">These are connected to your Claude account, and the agent uses them as you. It can look things up without asking, and shows you everything else before it happens. Tick only what it needs.</small>
+      </div>
       <button>Save agent</button>
       <button type="button" id="delete" class="quiet">Delete agent</button>
     </form>

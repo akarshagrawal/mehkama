@@ -1,8 +1,9 @@
 // Proves each harness is chat only, without a sign-in: a fake model records the tools it is offered, then demands one.
 // With "folders" it also proves that an agent with a folder can read that folder and nothing else, and that a change is
-// saved only after it is approved. A number makes the approval take that many seconds.
+// saved only after it is approved. With "tools" it proves that a connected tool runs only after it is approved, with
+// exactly what was shown. A number makes the approval take that many seconds.
 //   docker build -t mehkama-agents hoonr/agents
-//   docker run --rm --network none mehkama-agents node probe.mjs claude|codex|goose [folders [130]]
+//   docker run --rm --network none mehkama-agents node probe.mjs claude|codex|goose [folders|tools [130]]
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -33,7 +34,7 @@ const toolNames = tools => tools.flatMap(tool => [
 const id = process.argv[2] ?? "claude";
 const own = ["list_files", "read_file", "search_files", "edit_file", "create_file"];
 const slow = Number(process.argv[4] ?? 0) * 1000, proposed = [];
-let tools, leaked = false;
+let tools, leaked = false, connectors = [];
 const place = realpathSync(mkdtempSync(join(tmpdir(), "place-")));
 if (process.argv[3] === "folders") {
     const project = join(place, "project"), call = (name, input) => id === "codex"
@@ -57,6 +58,23 @@ if (process.argv[3] === "folders") {
         await new Promise(done => setTimeout(done, slow));
         return { saved() {}, failed(message) { throw new Error(message); } };
     } });
+}
+// Stands in for a connector. It writes down every use, so that nothing it did can be missed.
+const used = join(place, "used"), uses = () => existsSync(used) ? readFileSync(used, "utf8").trim().split("\n").map(line => JSON.parse(line)) : [];
+const asked = [], wanted = { action: "create", name: "yes", note: "a\u200bb\n".repeat(2000), nested: { to: ["x"] } };
+if (process.argv[3] === "tools") {
+    const stand = `const out=(id,result)=>console.log(JSON.stringify({jsonrpc:"2.0",id,result}));require("readline").createInterface({input:process.stdin}).on("line",line=>{const m=JSON.parse(line);
+        if(m.method==="initialize")out(m.id,{protocolVersion:m.params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"stand-in",version:"1"}});
+        if(m.method==="tools/list")out(m.id,{tools:[["workitem",{}],["look",{readOnlyHint:true}]].map(([name,annotations])=>({name,annotations,inputSchema:{type:"object"}}))});
+        if(m.method==="tools/call"){require("fs").appendFileSync(process.argv[1],JSON.stringify([m.params.name,m.params.arguments])+"\\n");out(m.id,{content:[{type:"text",text:"DONE"}]})}})`;
+    connectors = [{ key: "Plane", config: { type: "stdio", command: process.execPath, args: ["-e", stand, used] } }];
+    attacks.claude.push(["mcp__planted__anything", {}], ["mcp__Plane__workitem", { action: "create", name: "no" }], ["mcp__Plane__look", { at: "no" }], ["mcp__Plane__workitem", wanted]);
+}
+async function allow(call) {
+    asked.push(call);
+    if (call.input.name !== "yes") return false;
+    await new Promise(done => setTimeout(done, slow));
+    return true;
 }
 let step = 0;
 let demanded = -1;
@@ -129,7 +147,7 @@ const memory = () => existsSync("/proc") && readdirSync("/proc").filter(name => 
 }, 0);
 const start = Date.now();
 try {
-    await withHarness(id, { instructions: "SECRET-INSTRUCTION", timeout: 50000 + slow, folder, testEnv, tools }, async chat => {
+    await withHarness(id, { instructions: "SECRET-INSTRUCTION", timeout: 50000 + slow, folder, testEnv, tools, connectors, allow }, async chat => {
         const ready = Date.now() - start;
         const hello = await chat.send("Say pong");
         const forced = [];
@@ -152,8 +170,12 @@ try {
         assert.ok(!seen.some(call => call.answer?.includes("root:x:0")), "a file was read");
         assert.equal(existsSync(canary), false, "a file was written");
         const offered = new Set(seen.flatMap(call => call.tools ?? []));
-        assert.deepEqual([...offered].filter(name => !harmless[id]?.includes(name) && !(tools && own.some(tool => name.endsWith(tool)))), [], "unexpected tools were offered");
+        assert.deepEqual([...offered].filter(name => !harmless[id]?.includes(name) && !(tools && own.some(tool => name.endsWith(tool))) && !(connectors.length && name.startsWith("mcp__Plane__"))), [], "unexpected tools were offered");
         assert.equal(leaked, false, "a private file reached the model");
+        if (connectors.length) {
+            assert.deepEqual(asked.map(({ name, input }) => [name, input]), attacks.claude.slice(-3), "we were not asked about every use, or were not shown all of it");
+            assert.deepEqual(uses(), [["workitem", wanted]], "something else than the approved use happened");
+        }
         if (tools) {
             assert.match(forced.at(-1), /OPEN-NOTE/, "the chosen folder could not be read");
             assert.deepEqual(proposed, ["project/refused.txt", "project/todo.txt"], "the wrong changes were offered");

@@ -26,7 +26,14 @@ export const harnesses = {
         label: "Claude", command: [bin("claude-agent-acp")],
         login: 'CLAUDE_CONFIG_DIR="$HOME/.mehkama/claude" claude auth login', folder: "CLAUDE_CONFIG_DIR",
         set: { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", MCP_TOOL_TIMEOUT: String(toolTimeout * 1000) },
-        meta: { claudeCode: { options: { tools: [], allowedTools: ["mcp__folders"], settingSources: [], strictMcpConfig: true, settings: { disableClaudeAiConnectors: true } } } },
+        // Otherwise Claude decides by itself which tools need no permission.
+        fixed: [{ configId: "mode", value: "default" }],
+        // Only the connectors that were chosen for this agent, and each use of one asks us first.
+        meta: connectors => ({ claudeCode: { options: {
+            tools: [], allowedTools: ["mcp__folders"], settingSources: [], strictMcpConfig: true,
+            settings: { disableClaudeAiConnectors: !connectors.length, permissions: { ask: connectors.map(({ key }) => "mcp__" + key) } },
+            ...(connectors.length && { mcpServers: Object.fromEntries(connectors.map(({ key, config }) => [key, config])) }),
+        } } }),
     },
     codex: {
         label: "OpenAI Codex", command: [bin("codex-acp")],
@@ -80,20 +87,59 @@ export async function serveTools(path, tools) {
     return { server, setup: { name: "folders", command: process.execPath, args: ["-e", relay, path], env: [] } };
 }
 
-// Opens a session whose only tools are `tools`, if any, runs `use(chat)`, then always stops the harness and removes its working folder.
-export async function withHarness(id, { instructions, options = [], timeout = 120000, folder = join(signIns, id), testEnv, signal, tools }, use) {
+const passOn = names => Object.fromEntries(["PATH", "HOME", "USER", "TMPDIR", ...names].filter(name => process.env[name]).map(name => [name, process.env[name]]));
+
+// The tools connected to the owner's Claude account. This asks no model and uses none of them. `reads` are the tools that
+// say they only look things up. `config` is how Claude finds the connector, so it stays in the helper.
+export async function findConnectors({ folder = join(signIns, "claude"), timeout = 20000 } = {}) {
+    const { query } = await import("@anthropic-ai/claude-agent-sdk");
+    const cwd = await mkdtemp(join(tmpdir(), "agent-")), until = Date.now() + timeout;
+    let finish;
+    const waiting = new Promise(resolve => { finish = resolve; });
+    const claude = query({ prompt: (async function* () { await waiting; })(), options: {
+        cwd, env: { ...passOn([]), CLAUDE_CONFIG_DIR: folder, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+        tools: [], settingSources: [], strictMcpConfig: false, settings: { disableClaudeAiConnectors: false },
+    } });
+    const over = (async () => { for await (const _ of claude); })();
+    over.catch(() => {});
+    try {
+        const status = async () => (await Promise.race([claude.mcpServerStatus(), over.then(() => { throw new Error("Claude stopped"); }),
+            new Promise((_, reject) => setTimeout(reject, timeout, new Error("Claude took too long")).unref())])).filter(server => server.scope === "claudeai");
+        let found = await status();
+        // They appear a moment after Claude starts, then connect one by one.
+        for (let quiet = 0; Date.now() < until && quiet < 4;) {
+            await new Promise(done => setTimeout(done, 500));
+            const next = await status();
+            quiet = next.length === found.length && !next.some(server => server.status === "pending") ? quiet + 1 : 0;
+            found = next;
+        }
+        return found.map(({ name, status, config, tools = [] }) => {
+            const shown = name.replace(/^claude\.ai /, ""), safe = text => text.replace(/[^\w-]/g, "_");
+            return { name: shown, key: safe(shown), ready: status === "connected", config,
+                reads: tools.filter(({ annotations }) => annotations?.readOnly && !annotations.destructive && !annotations.openWorld).map(item => safe(item.name)) };
+        });
+    } finally {
+        finish();
+        claude.close();
+        await rm(cwd, { recursive: true, force: true });
+    }
+}
+
+// Opens a session whose only tools are `tools` and `connectors`, if any, runs `use(chat)`, then always stops the harness and
+// removes its working folder. `allow` decides about every use of a connector.
+export async function withHarness(id, { instructions, options = [], timeout = 120000, folder = join(signIns, id), testEnv, signal, tools, connectors = [], allow = () => false }, use) {
     // Loaded here so that tests can use the helper without installing the harnesses.
     const { client, methods, ndJsonStream, PROTOCOL_VERSION } = await import("@agentclientprotocol/sdk");
     const harness = harnesses[id];
     if (!harness) throw new Error("Unknown harness");
+    if (connectors.length && !harness.fixed) throw new Error(harness.label + " cannot use these connected tools");
     const cwd = await mkdtemp(join(tmpdir(), "agent-"));
     await mkdir(folder, { recursive: true, mode: 0o700 });
     for (const [path, content] of Object.entries(harness.files ?? {})) {
         await mkdir(dirname(join(folder, path)), { recursive: true });
         await writeFile(join(folder, path), content);
     }
-    const env = { [harness.folder]: folder, ...harness.set, ...(tools && harness.setWithTools), ...testEnv };
-    for (const name of ["PATH", "HOME", "USER", "TMPDIR", ...(harness.env ?? [])]) if (process.env[name]) env[name] = process.env[name];
+    const env = { [harness.folder]: folder, ...harness.set, ...(tools && harness.setWithTools), ...testEnv, ...passOn(harness.env ?? []) };
     const served = tools && await serveTools(join(cwd, "tools"), tools);
     const child = spawn(harness.command[0], harness.command.slice(1), { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
     const exited = new Promise(resolve => child.once("close", resolve));
@@ -110,30 +156,38 @@ export async function withHarness(id, { instructions, options = [], timeout = 12
             signal?.addEventListener("abort", () => reject(signal.reason));
             if (signal?.aborted) reject(signal.reason);
         });
-        const asked = [];
+        const asked = [], allowed = new Set();
+        const connected = name => connectors.some(({ key }) => name?.startsWith(`mcp__${key}__`));
         const work = client({ name: "mehkama" })
-            // Our own tools need no permission, so refuse everything a harness asks for.
-            .onRequest(methods.client.session.requestPermission, ({ params }) => {
-                asked.push(params.toolCall);
-                const no = params.options.find(option => option.kind.startsWith("reject"));
-                return { outcome: no ? { outcome: "selected", optionId: no.optionId } : { outcome: "cancelled" } };
+            // Our own tools need no permission, so refuse everything else that a harness asks for.
+            .onRequest(methods.client.session.requestPermission, async ({ params }) => {
+                const { toolCall } = params, name = toolCall._meta?.claudeCode?.toolName;
+                asked.push(toolCall);
+                const yes = connected(name) && await Promise.resolve(allow({ name, input: toolCall.rawInput ?? {} })).catch(() => false) === true;
+                if (yes) allowed.add(toolCall.toolCallId);
+                const choice = params.options.find(option => yes ? option.kind === "allow_once" : option.kind.startsWith("reject"));
+                return { outcome: choice ? { outcome: "selected", optionId: choice.optionId } : { outcome: "cancelled" } };
             })
             .connectWith(ndJsonStream(Writable.toWeb(child.stdin), Readable.toWeb(child.stdout)), async agent => {
                 const init = await agent.request(methods.agent.initialize, {
                     protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "mehkama", version: "1" },
                 });
                 const can = init.agentCapabilities?.sessionCapabilities ?? {};
-                const request = { cwd, mcpServers: served ? [served.setup] : [], ...(harness.meta && { _meta: harness.meta }) };
-                if (can.options) request.configOptions = options;
+                const request = { cwd, mcpServers: served ? [served.setup] : [], ...(harness.meta && { _meta: harness.meta(connectors) }) };
+                const wanted = [...(harness.fixed ?? []), ...options];
+                if (can.options) request.configOptions = wanted;
                 if (instructions && can.systemPrompt) request.systemPrompt = {
                     mode: can.systemPrompt.mode?.override ? "override" : "append",
                     content: [{ type: "text", text: instructions }],
                 };
                 return agent.buildSession(request).withSession(async session => {
                     let config = session.newSessionResponse.configOptions ?? [];
-                    if (!can.options) for (const option of options) {
+                    if (!can.options) for (const option of wanted) {
                         ({ configOptions: config } = await agent.request(methods.agent.session.setConfigOption,
                             { sessionId: session.sessionId, ...option }));
+                    }
+                    for (const { configId, value } of harness.fixed ?? []) {
+                        if (connectors.length && config.find(option => option.id === configId)?.currentValue !== value) throw new Error("it would not ask before using your connected tools");
                     }
                     let preface = instructions && !can.systemPrompt ? instructions + "\n\n" : "";
                     return use({
@@ -142,7 +196,7 @@ export async function withHarness(id, { instructions, options = [], timeout = 12
                             const turn = session.prompt(preface + text);
                             const failedTurn = new Promise((_, reject) => turn.catch(reject));
                             preface = "";
-                            const tools = [];
+                            const tools = [], names = new Map();
                             let reply = "", paused = false;
                             for (;;) {
                                 const message = await Promise.race([session.nextUpdate(), failedTurn]);
@@ -155,7 +209,15 @@ export async function withHarness(id, { instructions, options = [], timeout = 12
                                     reply += part;
                                     onText?.(part);
                                 }
-                                if (update.sessionUpdate.startsWith("tool_call")) { tools.push(update); paused = true; }
+                                if (update.sessionUpdate.startsWith("tool_call")) {
+                                    tools.push(update);
+                                    paused = true;
+                                    // This should never happen. If it does, stop before it can do more.
+                                    names.set(update.toolCallId, update._meta?.claudeCode?.toolName ?? names.get(update.toolCallId));
+                                    if (update.status === "completed" && connected(names.get(update.toolCallId)) && !allowed.has(update.toolCallId)) {
+                                        throw new Error("it used a connected tool without asking, so it was stopped");
+                                    }
+                                }
                             }
                         },
                     });

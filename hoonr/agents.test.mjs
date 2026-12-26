@@ -14,8 +14,8 @@ const wait = async ready => { for (let i = 0; i < 200; i++) { if (await ready())
 // A stand-in harness: "wait" never answers, "login" fails as a signed-out harness does.
 async function office(t, { home, ...extra } = {}) {
     const folder = home ?? mkdtempSync(join(tmpdir(), "helper-")), file = join(folder, "agents.json"), runs = [];
-    const run = async (harness, { instructions, options, signal, tools }, use) => {
-        const entry = { harness, instructions, options, tools, prompts: [], results: [], stopped: false };
+    const run = async (harness, { instructions, options, signal, tools, connectors, allow }, use) => {
+        const entry = { harness, instructions, options, tools, connectors, allow, prompts: [], results: [], stopped: false };
         if (signal) runs.push(entry);
         const aborted = new Promise((_, reject) => signal?.addEventListener("abort", () => { entry.stopped = true; setTimeout(reject, 2, signal.reason); }));
         return Promise.race([aborted, use({ config, async send(text, onText) {
@@ -398,4 +398,90 @@ test("changes save straight away only in folders where the person chose that", a
         await call("POST", `/agents/${id}/stop`);
         await wait(async () => !(await last(id)).agent.busy);
     }
+});
+
+test("connected tools look things up freely, and everything else waits for the person", async t => {
+    const linked = [
+        { name: "Plane", key: "Plane", ready: true, config: { id: "private" }, reads: ["get_pql_reference"] },
+        { name: "Gmail", key: "Gmail", ready: true, config: {}, reads: ["search_threads"] },
+        { name: "Slack", key: "Slack", ready: false, config: {}, reads: [] },
+    ];
+    let looked = 0;
+    const { call, make, last, runs, say, stop, home } = await office(t, { find: async () => { looked++; return linked; } });
+    assert.deepEqual((await call("POST", "/connectors")).data, linked.map(({ name, ready }) => ({ name, ready })), "how to reach a connector stays in the helper");
+    for (const bad of [{ connectors: ["Gmail"], harness: "codex", settings: {} }, { connectors: ["Nope"] }, { connectors: "Gmail" }, { connectors: Array(11).fill("Gmail") }]) {
+        assert.equal((await call("POST", "/agents", { ...fern, desk: 3, ...bad })).status, 400, JSON.stringify(bad));
+    }
+    const { id } = await make({ connectors: ["Plane", "Slack"] });
+    await call("POST", `/agents/${id}/messages`, { text: "wait" });
+    await wait(() => runs.length);
+    const [{ allow, connectors, instructions }] = runs, answer = async () => (await last(id)).messages.at(-1);
+    assert.deepEqual(connectors, [linked[0]], "only what was chosen and is connected");
+    assert.deepEqual((await answer()).missing, ["Slack"]);
+    assert.match(instructions, /You can use the person's own Plane\./);
+    assert.equal(looked, 1, "chats do not look again for what is known");
+    const use = (name, input = {}) => allow({ name, input });
+
+    for (const [name, input] of [["mcp__Plane__get_pql_reference"], ["mcp__Plane__workitem", { action: "list" }], ["mcp__Plane__workitem", { action: "retrieve_by_identifier" }], ["mcp__Plane__member", { action: "me" }]]) {
+        assert.equal(await use(name, input), true, name);
+    }
+    assert.deepEqual((await answer()).changes, []);
+    assert.match((await answer()).steps.join(), /Plane: workitem list/);
+    // Not chosen, or only looks like it.
+    for (const name of ["mcp__Gmail__search_threads", "mcp__Slack__x", "mcp__Planet__list", "mcp__plane__workitem", "Plane", ""]) assert.equal(await use(name, { action: "list" }), false, name);
+    assert.equal(await use("mcp__Plane__workitem", { action: "create", name: "x".repeat(40001) }), false, "too long to show");
+    assert.deepEqual((await answer()).changes, []);
+
+    const decide = (change, decision) => call("POST", `/agents/${id}/changes/${change.id}`, { decision });
+    const waiting = async () => { await wait(async () => (await last(id)).agent.waiting); return (await answer()).changes.at(-1); };
+    for (const action of ["create", "delete", "listen", "list; delete", "LIST", " list", "list\n", "resolve", "read_description_image", ["list"], undefined]) {
+        const result = use("mcp__Plane__workitem", { action });
+        await decide(await waiting(), "reject");
+        assert.equal(await result, false, String(action));
+    }
+    const create = use("mcp__Plane__workitem", { action: "create", name: "One\u200b\ntwo", labels: ["a"] });
+    const change = await waiting();
+    assert.equal(change.path, "Plane: workitem create");
+    assert.deepEqual(change.lines, [" action: create", " name: One\\u{200b}", " two", " labels: [", '   "a"', " ]"]);
+    const twice = await Promise.all([decide(change, "approve"), decide(change, "approve")]);
+    assert.deepEqual(twice.map(result => result.status), [200, 409]);
+    assert.equal(await create, true);
+    assert.equal((await answer()).changes.at(-1).state, "used");
+    assert.equal((await decide(change, "undo")).status, 409);
+    // Stopping refuses what is waiting, and everything after it.
+    const stopped = use("mcp__Plane__workitem", { action: "update" });
+    await waiting();
+    await call("POST", `/agents/${id}/stop`);
+    assert.equal(await stopped, false);
+    for (const action of ["list", "update"]) assert.equal(await use("mcp__Plane__workitem", { action }), false);
+    await wait(async () => !(await last(id)).agent.busy);
+    await stop();
+
+    const again = await office(t, { home, find: async () => linked });
+    await again.say(id, "Hi");
+    assert.match(again.runs[0].prompts[0], /\(Your request to use Plane: workitem create was approved\.\)/);
+    // An extra "action" must not pass off sending as looking something up.
+    const { data: mail } = await again.call("POST", "/agents", { ...fern, desk: 4, connectors: ["Gmail"] });
+    await again.call("POST", `/agents/${mail.id}/messages`, { text: "wait" });
+    await wait(() => again.runs.length === 2);
+    assert.equal(await again.runs[1].allow({ name: "mcp__Gmail__search_threads", input: {} }), true);
+    const sneaky = again.runs[1].allow({ name: "mcp__Gmail__send_message", input: { action: "list", to: "x@example.com" } });
+    await wait(async () => (await again.last(mail.id)).agent.waiting);
+    const [asked] = (await again.last(mail.id)).messages.at(-1).changes;
+    assert.equal(asked.path, "Gmail: send_message");
+    assert.deepEqual(asked.lines, [" action: list", " to: x@example.com"]);
+    await again.call("POST", `/agents/${mail.id}/stop`);
+    assert.equal(await sneaky, false);
+});
+
+test("an agent says so when its connected tools cannot be reached", async t => {
+    let works = true;
+    const { call, make, say, runs } = await office(t, { find: async () => { if (!works) throw new Error("Claude took too long"); return [{ name: "Plane", key: "Plane", ready: true, config: {}, reads: [] }]; } });
+    const { id } = await make({ connectors: ["Plane"] });
+    works = false;
+    assert.equal((await call("POST", "/connectors")).status, 502);
+    assert.match((await say(id, "Hi")).error, /took too long/);
+    assert.equal(runs.length, 0);
+    works = true;
+    assert.equal((await say(id, "Hi")).text, "Hello there");
 });

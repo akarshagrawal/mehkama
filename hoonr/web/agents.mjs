@@ -12,7 +12,7 @@ const campus = new BroadcastChannel("mehkama-agents");
 const form = $("#edit"), log = $("#log"), message = $("#message");
 // Counts page changes, so a slow answer never draws over the page that replaced it.
 let visit = 0;
-let editing, folders = [], editable = [], trusted = [];
+let editing, folders = [], editable = [], trusted = [], connectors = [];
 
 function show(id) {
     for (const part of ["#list", "#edit", "#chat"]) $(part).hidden = part !== id;
@@ -69,6 +69,26 @@ async function settings(chosen) {
 }
 const picked = () => Object.fromEntries([...document.querySelectorAll("[data-setting]")].map(select => [select.dataset.setting, select.value]));
 
+// What is connected to the person's Claude. Finding out takes a few seconds.
+async function drawConnectors() {
+    const now = visit, status = $("#connectors small"), current = () => now === visit && form.harness.value === "claude";
+    $("#connectors").hidden = form.harness.value !== "claude";
+    $("#connectors ul").replaceChildren();
+    if (!current()) return;
+    status.textContent = "Checking what is connected to your Claude…";
+    try {
+        const found = await helper("/connectors", "POST");
+        if (!current()) return;
+        connectors = connectors.filter(name => found.some(item => item.name === name));
+        const [listed, others] = [true, false].map(wanted => found.filter(({ name, ready }) => (ready || connectors.includes(name)) === wanted));
+        $("#connectors ul").replaceChildren(...listed.map(({ name, ready }) => make("li", {}, make("label", {}, make("input", {
+            type: "checkbox", checked: connectors.includes(name),
+            onchange({ target }) { connectors = connectors.filter(item => item !== name).concat(target.checked ? name : []); },
+        }), ready ? name : `${name} (not connected)`))));
+        status.textContent = (listed.length ? "" : "Nothing is connected yet. ") + (others.length ? `Connect ${others.map(item => item.name).join(", ")} in your Claude settings to use them here.` : "");
+    } catch (error) { if (current()) status.textContent = `Your connected tools could not be checked. ${error.message}`; }
+}
+
 function drawFolders() {
     $("#folders ul").replaceChildren(...folders.map(folder => make("li", {},
         make("span", {}, make("b", { textContent: folder.split("/").at(-1) }), make("small", { textContent: folder })),
@@ -122,14 +142,16 @@ async function edit({ agents, harnesses }, id) {
     folders = agent.folders ?? [];
     editable = agent.editable ?? [];
     trusted = agent.trusted ?? [];
+    connectors = agent.connectors ?? [];
     drawFolders();
+    drawConnectors();
     $("#settings").replaceChildren();
     $("#delete").hidden = !editing;
     show("#edit");
     if (!editing) form.elements.name.focus();
     await settings(agent.settings);
 }
-form.harness.onchange = () => { $("#settings").replaceChildren(); settings({}); };
+form.harness.onchange = () => { drawConnectors(); $("#settings").replaceChildren(); settings({}); };
 form.onsubmit = async event => {
     event.preventDefault();
     const save = event.submitter;
@@ -138,6 +160,7 @@ form.onsubmit = async event => {
         const agent = await helper("/agents" + (editing ? "/" + editing.id : ""), editing ? "PUT" : "POST", {
             name: form.elements.name.value, character: form.character.value, desk: Number(form.desk.value),
             instructions: form.instructions.value, harness: form.harness.value, settings: picked(), folders, editable, trusted,
+            connectors: form.harness.value === "claude" ? connectors : [],
         });
         campus.postMessage("changed");
         location.hash = agent.id;
@@ -153,8 +176,8 @@ $("#delete").onclick = async () => {
     } catch (error) { fail(error); }
 };
 
-const outcomes = { deciding: "Saving…", saving: "Saving…", saved: "Saved", rejected: "Rejected", cancelled: "Stopped before you decided. Nothing was saved.",
-    expired: "No decision after 10 minutes. Nothing was saved.", undoing: "Putting it back…", undone: "Undone" };
+const outcomes = { deciding: "Saving…", saving: "Saving…", saved: "Saved", used: "Approved", rejected: "Rejected", cancelled: "Stopped before you decided, so nothing happened.",
+    expired: "No decision after 10 minutes, so nothing happened.", undoing: "Putting it back…", undone: "Undone" };
 // Newest first, because each change was made on top of the one before.
 const act = (id, changes, textContent, decision, className = "") => make("button", { type: "button", textContent, className, async onclick() {
     for (const button of log.querySelectorAll(".change button")) button.disabled = true;
@@ -162,17 +185,18 @@ const act = (id, changes, textContent, decision, className = "") => make("button
     try { for (const change of changes.toReversed()) await helper(`/agents/${id}/changes/${change.id}`, "POST", { decision }); } catch (error) { problem = error; }
     reopen(problem);
 } });
-// One change the agent wants to make, or made.
+// One change the agent wants to make, or made, or one use of a connected tool.
 function changeCard(id, change, busy) {
     const count = [["+", "added"], ["-", "removed"]].map(([mark, word]) => [change.lines.filter(line => line[0] === mark).length, word]).filter(([lines]) => lines)
         .map(([lines, word], index) => `${lines} ${index ? "" : lines === 1 ? "line " : "lines "}${word}`).join(", ");
     const waiting = change.state === "waiting", kinds = { "-": "del", "+": "ins", " ": "span" };
-    const title = `${waiting ? change.created ? "Create" : "Change" : change.created ? "New file" : "Change to"} ${change.path} (${count})`;
-    const lines = make("pre", { tabIndex: 0, ariaLabel: `Lines from ${change.line}. Removed lines start with minus, added lines with plus.` },
+    const title = change.use ? (waiting ? `Use ${change.path}` : change.path) : `${waiting ? change.created ? "Create" : "Change" : change.created ? "New file" : "Change to"} ${change.path} (${count})`;
+    const lines = make("pre", { tabIndex: 0, ariaLabel: change.use ? "Everything it will send" : `Lines from ${change.line}. Removed lines start with minus, added lines with plus.` },
         ...change.lines.map(line => make(kinds[line[0]], { textContent: line + "\n" })));
     const outcome = change.state === "failed" ? `Not saved. ${change.problem}` : outcomes[change.state] + (change.auto && change.state === "saved" ? " without asking" : "");
     return make("div", { className: "change" }, ...(waiting
         ? [make("b", { textContent: title }), lines, ...(change.always ? [make("small", { textContent: "Hidden files, programs and instructions for AI tools always need your approval." })] : []),
+            ...(change.use ? [make("small", { textContent: "It does this as you. It cannot be undone here." })] : []),
             make("div", {}, act(id, [change], "Approve", "approve"), act(id, [change], "Reject", "reject", "quiet"))]
         : [make("details", {}, make("summary", { textContent: title }), lines),
             make("div", {}, make("small", { textContent: outcome }), ...(change.state === "saved" && !busy ? [act(id, [change], "Undo", "undo", "quiet")] : []))]));
@@ -194,7 +218,8 @@ async function chat(harnesses, id) {
                 const saved = (entry.changes ?? []).filter(change => change.state === "saved");
                 const steps = entry.steps ?? [], step = textContent => make("p", { className: "note", textContent });
                 return [
-                    ...(steps.length > 1 ? [make("details", {}, make("summary", { textContent: waiting ? steps.at(-1) : `Looked in your folders ${steps.length} times` }), ...steps.map(step))] : steps.map(step)),
+                    ...(entry.missing ? [step(`Not connected right now: ${entry.missing.join(", ")}. Connect it again in your Claude settings.`)] : []),
+                    ...(steps.length > 1 ? [make("details", {}, make("summary", { textContent: waiting ? steps.at(-1) : `Looked things up ${steps.length} times` }), ...steps.map(step))] : steps.map(step)),
                     ...(entry.text ? [make("p", { className: entry.from, textContent: entry.text })] : []),
                     ...(entry.error ? [make("p", { className: "note", textContent: entry.error }, ...(entry.command ? [make("code", { textContent: entry.command })] : []))] : []),
                     ...(entry.stopped ? [make("p", { className: "note", textContent: "Stopped." })] : []),
@@ -214,9 +239,10 @@ async function chat(harnesses, id) {
         const names = list => list.map(folder => folder.split("/").at(-1)).join(", ");
         const { folders: readable = [], editable: changeable = [], trusted: free = [] } = agent, asking = changeable.filter(folder => !free.includes(folder));
         const changes = [asking.length && `${names(asking)} when you approve`, free.length && `${names(free)} without asking`].filter(Boolean).join(", and ");
+        const linked = agent.connectors?.length ? ` It can look things up in ${agent.connectors.join(", ")}, and asks before doing anything else there.` : "";
         $("#limits").textContent = readable.length
-            ? `This agent can read ${names(readable)}. ${changes ? `It can change ${changes}. It cannot delete files,` : "It cannot change files,"} run commands or browse. It can be wrong.`
-            : "Chat only: this agent cannot open files, run commands or browse. It can be wrong.";
+            ? `This agent can read ${names(readable)}. ${changes ? `It can change ${changes}. It cannot delete files,` : "It cannot change files,"} run commands or browse.${linked} It can be wrong.`
+            : `${linked ? "This agent" : "Chat only: this agent"} cannot open files, run commands or browse.${linked} It can be wrong.`;
         $("#change").href = "#edit-" + id;
         $("#send").hidden = agent.busy;
         $("#stop").hidden = !agent.busy;

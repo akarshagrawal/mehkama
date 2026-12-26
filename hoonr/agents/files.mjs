@@ -40,7 +40,7 @@ export async function checkFolder(input, home = homedir()) {
 }
 
 // Characters that show nothing, or that make text look different from what is saved, are spelled out.
-const visible = line => line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu,
+export const visible = line => line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu,
     character => character === "\t" ? character : `\\u{${character.codePointAt(0).toString(16)}}`);
 
 // What the person sees before they decide: every changed line, with two lines around them.
