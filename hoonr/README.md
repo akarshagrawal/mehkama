@@ -51,7 +51,7 @@ The launcher uses Node 22.2+ with built-in zlib CRC32, Docker Compose and Colima
 sh hoonr/start.sh
 ```
 
-Run it again after restarting the Mac or changing office files. It starts Colima if needed, generates local assets and keys, builds the game client, office and Teams bridge, and waits for the game and map. It leaves the default Docker context alone. No login item is installed.
+Run it again after restarting the Mac or changing office files. It starts Colima if needed, generates local assets and keys, builds the game client, office and Teams bridge, and waits for the game and map. It leaves the default Docker context alone. To use another one, such as OrbStack, run it with `DOCKER_CONTEXT=orbstack` and use that name in the commands below. No login item is installed.
 
 ```sh
 # Status, logs and shutdown
@@ -65,6 +65,40 @@ node --test hoonr/*.test.mjs
 ```
 
 Use the Hoonr Compose project for this office. The root Compose file starts upstream development services. Only 127.0.0.1 port 8787 is published. nginx shares the backend network namespace so the backend can read the local map. The real-time endpoint goes to Play on port 3001. Redis and map storage use Docker volumes. Keep the ignored `.env` private. The generated directory is disposable.
+
+## AI agents
+
+Choose **Agents** in the campus to make an agent. Give it a name, a character, a desk and instructions, then choose Claude or OpenAI Codex, a model and a reasoning level. The agent appears at its desk in Hoonr HQ. Walk up and press Space, or click it, to chat. **Show me in the office** in its chat walks you there from any room. You can switch harness at any time and the conversation continues.
+
+A small helper on your computer runs the agents with your own sign-in, so only you see them and they work only while the helper is running. Agents are chat only. They cannot open files, run commands or browse.
+
+Each harness keeps its sign-in in its own folder under `~/.mehkama`, so agents do not inherit the connectors, hooks or API keys of your everyday Claude or Codex. Mehkama does not read or copy the sign-in. For Codex, choose **Sign in with ChatGPT** to use your plan.
+
+```sh
+npm ci --ignore-scripts --prefix hoonr/agents
+
+# Sign in once
+CLAUDE_CONFIG_DIR="$HOME/.mehkama/claude" claude auth login
+mkdir -p "$HOME/.mehkama/codex" && CODEX_HOME="$HOME/.mehkama/codex" codex login
+
+# Start the helper, and keep it running while you use agents
+npm start --prefix hoonr/agents
+```
+
+Agents are saved in `~/.mehkama/agents.json`. Conversations are kept only until the helper stops. The helper listens on `localhost:8788` and answers only the campus page at `localhost:8787`. It runs at most two agents at once, stops an agent after five idle minutes, ends any answer that takes over three minutes, and allows 60 messages an hour.
+
+To check the harnesses themselves:
+
+```sh
+# Ask each one a real question. This counts towards your plan.
+node hoonr/agents/ask.mjs claude codex
+
+# Check that no harness can run commands, touch files or inherit connectors. Needs no sign-in. Repeat with codex and goose.
+docker build -t mehkama-agents hoonr/agents
+docker run --rm --network none mehkama-agents node probe.mjs claude
+```
+
+Run the check again after changing any harness version. A new version can add tools that the current limits do not cover.
 
 ## Customize
 

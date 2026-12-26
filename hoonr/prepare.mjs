@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { world } from "./world.mjs";
-import { makeAvatars, preview } from "./sprites.mjs";
+import { makeAvatars, makeSeated, preview } from "./sprites.mjs";
 
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -28,6 +28,7 @@ writeFileSync(output + "/campus.json", JSON.stringify(guide));
 
 const catalog = read("../play/src/pusher/data/woka.json");
 const team = makeAvatars(output);
+makeSeated(output + "/agents.png");
 preview(".generated/crew.png");
 catalog.woka.collections[0].position = 1;
 catalog.woka.collections.unshift({

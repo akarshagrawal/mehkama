@@ -547,7 +547,7 @@ jobs:
       - name: Check launcher and script syntax
         run: |
           sh -n hoonr/start.sh
-          for file in hoonr/*.mjs hoonr/teams/*.mjs hoonr/web/*.mjs; do
+          for file in hoonr/*.mjs hoonr/agents/*.mjs hoonr/teams/*.mjs hoonr/web/*.mjs; do
             node --check "$file"
           done
           node --input-type=module --check < hoonr/web/office.js

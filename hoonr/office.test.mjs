@@ -94,6 +94,40 @@ for (const [id, area] of Object.entries(world)) {
     });
 }
 
+import { characters, desks, seat, seatedTiles, seatTiles } from "./web/desks.mjs";
+test("every agent has its own desk, is solid, and leaves room to walk up to and past it", () => {
+    const map = JSON.parse(read("public/office.tmj"));
+    const layer = name => map.layers.find(l => l.name === name).data;
+    const at = ({ x, y }) => y*map.width+x;
+    const tiles = map.tilesets.find(t => t.name === "agents");
+    const taken = new Set(), drawn = new Set(), order = map.layers.map(l => l.name);
+    assert.equal(tiles.firstgid, seatTiles);
+    const png = read("public/agents.png");
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [tiles.imagewidth, tiles.imageheight]);
+    assert.ok(order.indexOf("Interior") < order.indexOf("Agents") && order.indexOf("Agents") < order.indexOf("floorLayer"));
+    desks.forEach((_, desk) => {
+        for (const character of characters) for (const turned of [false, true]) {
+            for (const { tile, layer: name } of seatedTiles(desk, character, turned)) {
+                if (name !== "Agents") continue;
+                assert.ok(tile >= seatTiles && tile < seatTiles+tiles.tilecount);
+                assert.ok(!drawn.has(tile), "each desk, character and direction has its own picture");
+                drawn.add(tile);
+            }
+        }
+        for (const cell of seatedTiles(desk, characters[0])) {
+            const key = cell.layer + at(cell);
+            assert.ok(!taken.has(key), key);
+            taken.add(key);
+            if (cell.layer !== "collisions") continue;
+            assert.equal(layer("collisions")[at(cell)], 0, "clearing must not open a wall");
+            assert.equal(layer("collisions")[at(cell)+map.width], 0, "the aisle must stay open");
+            for (const l of map.layers.filter(l => l.properties?.some(p => p.name === "startLayer"))) assert.ok(!l.data[at(cell)], l.name);
+        }
+        const { spot } = seat(desk);
+        assert.equal(layer("collisions")[at({ x: Math.floor(spot.x/32), y: Math.floor(spot.y/32) })], 0);
+    });
+});
+
 test("every clubhouse shortcut lands in its matching playable station", () => {
     const map = JSON.parse(read("public/games.tmj"));
     const layer = name => map.layers.find(l => l.name === name).data;
