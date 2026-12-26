@@ -18,6 +18,9 @@ const privateNames = [
     /^id_(rsa|dsa|ecdsa|ed25519)/, /\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx|keychain|keychain-db|tfstate|tfvars)$/,
     /^(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt|env))?$/, /^service-?account.*\.json$/,
 ];
+// Changes to these always ask, even where others do not: hidden files such as .vscode can start programs, and the
+// others tell AI tools what to do. Programs ask too, see `ruleFor`.
+const careful = /^\.|^(claude|agents|gemini)(\.\w+)?\.md$/i;
 const isPrivate = path => path.split(sep).some(name => privateNames.some(rule => rule.test(name.toLowerCase())));
 const within = (folder, path) => { const rest = relative(folder, path); return rest === "" || (rest !== ".." && !rest.startsWith(".." + sep) && !isAbsolute(rest)); };
 
@@ -107,19 +110,23 @@ const tool = (name, description, properties, required, readOnlyHint = true) => (
     annotations: { readOnlyHint, destructiveHint: !readOnlyHint, openWorldHint: false },
 });
 
-// `folders` are real locations with different names, and `editable` are those the agent may change. `onUse` is told
-// about every file the agent reaches. `propose` shows a change to the person and waits. It returns `{ refused }` with
-// the reason, or `{ saved, failed }` to report what happened next. `saved` gets what `undoChange` needs.
-export function folderTools(folders, { editable = [], onUse = () => {}, propose } = {}) {
-    const names = folders.map(folder => basename(folder)), changeable = editable.map(folder => basename(folder));
+// `folders` are real locations with different names, and `editable` are those the agent may change. In the ones
+// that are also `trusted` it need not ask. `onUse` is told about every file the agent reaches. `propose` shows a change
+// to the person and waits, unless the change says `auto`. It returns `{ refused }` with the reason, or
+// `{ saved, failed }` to report what happened next. `saved` gets what `undoChange` needs.
+export function folderTools(folders, { editable = [], trusted = [], onUse = () => {}, propose } = {}) {
+    const names = folders.map(folder => basename(folder)), named = list => list.map(folder => basename(folder)).join(", ");
+    const asking = editable.filter(folder => !trusted.includes(folder));
+    const how = (asking.length ? ` In ${named(asking)}, the person approves it first, which can take minutes, so wait for the result.` : "")
+        + (trusted.length ? ` In ${named(trusted)}, it is saved straight away, except for files that always need approval.` : "");
     const list = [
         tool("list_files", `Lists a folder. Your folders: ${names.join(", ")}.`, { path: { ...text, description: `For example "${names[0]}" or "${names[0]}/docs".` } }, ["path"]),
         tool("read_file", "Reads a text file. Long files come in parts.", { path: text, start_line: { type: "integer", minimum: 1 } }, ["path"]),
         tool("search_files", "Finds text in file names and contents, ignoring case. Not a pattern.", { path: { ...text, description: "The folder to search." }, text }, ["path", "text"]),
         ...(editable.length ? [
-            tool("edit_file", `Replaces one piece of a text file, after the person approves, which can take minutes. Wait for the result. Folders you can change: ${changeable.join(", ")}.`, { path: text,
+            tool("edit_file", `Replaces one piece of a text file.${how}`, { path: text,
                 old_text: { ...long, description: "The exact text to replace, with enough around it to appear only once in the file." }, new_text: long }, ["path", "old_text", "new_text"], false),
-            tool("create_file", `Creates a text file, after the person approves, which can take minutes. Wait for the result. Folders you can change: ${changeable.join(", ")}.`, { path: text, content: long }, ["path", "content"], false),
+            tool("create_file", `Creates a text file.${how}`, { path: text, content: long }, ["path", "content"], false),
         ] : []),
     ];
 
@@ -137,6 +144,13 @@ export function folderTools(folders, { editable = [], onUse = () => {}, propose 
     function mayChange(real) {
         const [closest] = folders.filter(folder => within(folder, real)).sort((a, b) => b.length - a.length);
         if (!editable.includes(closest)) throw new Error(`You can read "${basename(closest)}" but not change it.`);
+        return closest;
+    }
+    async function ruleFor(real) {
+        const folder = mayChange(real);
+        if (!trusted.includes(folder)) return {};
+        const runs = await stat(real).then(({ mode }) => mode & 0o111, error => error.code !== "ENOENT");
+        return runs || relative(folder, real).split(sep).some(name => careful.test(name)) ? { always: true } : { auto: true };
     }
     // Where a new file would go. Goes down one folder at a time, so a link on the way is checked and never followed out.
     async function findNew(path) {
@@ -162,8 +176,9 @@ export function folderTools(folders, { editable = [], onUse = () => {}, propose 
         try { saved(await save()); } catch (error) {
             const message = error.code ? "It could not be saved." : error.message;
             failed(message);
-            throw new Error(`The person approved, but nothing was changed. ${message}`);
+            throw new Error(`${change.auto ? "Nothing was changed." : "The person approved, but nothing was changed."} ${message}`);
         }
+        return `${change.auto ? "" : "The person approved. "}${change.path} is saved.`;
     }
     // Links are left out: reading one directly is checked by `find`, and following them here could go in circles.
     const entries = async folder => (await readdir(folder, { withFileTypes: true }))
@@ -213,7 +228,7 @@ export function folderTools(folders, { editable = [], onUse = () => {}, propose 
         },
         edit_file: ({ path, old_text: old, new_text: now }) => inTurn(async () => {
             const { real, shown } = await find(path);
-            mayChange(real);
+            const rule = await ruleFor(real);
             const before = await load(real, limits.searched, true);
             if (before.includes("\r\n")) [old, now] = [old, now].map(part => part.replace(/\r?\n/g, "\r\n"));
             const at = before.indexOf(old);
@@ -221,19 +236,18 @@ export function folderTools(folders, { editable = [], onUse = () => {}, propose 
             if (before.indexOf(old, at + 1) >= 0) throw new Error("old_text is in the file more than once. Include more of the text around it.");
             const after = before.slice(0, at) + now + before.slice(at + old.length);
             if (after === before) throw new Error("That would change nothing.");
-            await offer({ path: visible(shown), ...changedLines(before, after) }, async () => {
+            return offer({ path: visible(shown), ...rule, ...changedLines(before, after) }, async () => {
                 // The person can take minutes to decide, so check the place again.
                 if ((await find(path)).real !== real) throw new Error("The file has moved.");
                 await replace(real, before, after);
                 return { real, print: fingerprint(after), at, old, now };
             });
-            return `The person approved. ${shown} is saved.`;
         }),
         create_file: ({ path, content }) => inTurn(async () => {
             const { real, shown } = await findNew(path);
-            mayChange(real);
+            const rule = await ruleFor(real);
             if (content.includes("\0")) throw new Error("Only text files can be created.");
-            await offer({ path: visible(shown), created: true, ...changedLines("", content) }, async () => {
+            return offer({ path: visible(shown), created: true, ...rule, ...changedLines("", content) }, async () => {
                 const { parent, missing, real: place } = await findNew(path);
                 if (place !== real) throw new Error("The folder has moved.");
                 const made = [];
@@ -242,7 +256,6 @@ export function folderTools(folders, { editable = [], onUse = () => {}, propose 
                 try { await file.writeFile(content); } finally { await file.close(); }
                 return { real, print: fingerprint(content), made };
             });
-            return `The person approved. ${shown} is saved.`;
         }),
     };
     return {

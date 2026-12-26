@@ -12,7 +12,7 @@ const campus = new BroadcastChannel("mehkama-agents");
 const form = $("#edit"), log = $("#log"), message = $("#message");
 // Counts page changes, so a slow answer never draws over the page that replaced it.
 let visit = 0;
-let editing, folders = [], editable = [];
+let editing, folders = [], editable = [], trusted = [];
 
 function show(id) {
     for (const part of ["#list", "#edit", "#chat"]) $(part).hidden = part !== id;
@@ -73,10 +73,13 @@ function drawFolders() {
     $("#folders ul").replaceChildren(...folders.map(folder => make("li", {},
         make("span", {}, make("b", { textContent: folder.split("/").at(-1) }), make("small", { textContent: folder })),
         make("select", { ariaLabel: `What the agent can do in ${folder}`, onchange({ target }) {
-            editable = editable.filter(item => item !== folder).concat(target.value === "edit" ? folder : []);
-        } }, make("option", { value: "read", textContent: "Read only" }), make("option", { value: "edit", textContent: "Can edit", selected: editable.includes(folder) })),
+            [editable, trusted] = [editable, trusted].map(list => list.filter(item => item !== folder));
+            if (target.value !== "read") editable.push(folder);
+            if (target.value === "trust") trusted.push(folder);
+        } }, make("option", { value: "read", textContent: "Read only" }), make("option", { value: "ask", textContent: "Ask before editing", selected: editable.includes(folder) }),
+            make("option", { value: "trust", textContent: "Edit without asking", selected: trusted.includes(folder) })),
         make("button", { type: "button", className: "quiet", textContent: "Remove", ariaLabel: `Remove ${folder}`, onclick() {
-            [folders, editable] = [folders, editable].map(list => list.filter(item => item !== folder));
+            [folders, editable, trusted] = [folders, editable, trusted].map(list => list.filter(item => item !== folder));
             drawFolders();
             $("#folders > button").focus();
         } }))));
@@ -118,6 +121,7 @@ async function edit({ agents, harnesses }, id) {
     form.instructions.value = agent.instructions;
     folders = agent.folders ?? [];
     editable = agent.editable ?? [];
+    trusted = agent.trusted ?? [];
     drawFolders();
     $("#settings").replaceChildren();
     $("#delete").hidden = !editing;
@@ -133,7 +137,7 @@ form.onsubmit = async event => {
     try {
         const agent = await helper("/agents" + (editing ? "/" + editing.id : ""), editing ? "PUT" : "POST", {
             name: form.elements.name.value, character: form.character.value, desk: Number(form.desk.value),
-            instructions: form.instructions.value, harness: form.harness.value, settings: picked(), folders, editable,
+            instructions: form.instructions.value, harness: form.harness.value, settings: picked(), folders, editable, trusted,
         });
         campus.postMessage("changed");
         location.hash = agent.id;
@@ -151,22 +155,27 @@ $("#delete").onclick = async () => {
 
 const outcomes = { deciding: "Saving…", saving: "Saving…", saved: "Saved", rejected: "Rejected", cancelled: "Stopped before you decided. Nothing was saved.",
     expired: "No decision after 10 minutes. Nothing was saved.", undoing: "Putting it back…", undone: "Undone" };
+// Newest first, because each change was made on top of the one before.
+const act = (id, changes, textContent, decision, className = "") => make("button", { type: "button", textContent, className, async onclick() {
+    for (const button of log.querySelectorAll(".change button")) button.disabled = true;
+    let problem;
+    try { for (const change of changes.toReversed()) await helper(`/agents/${id}/changes/${change.id}`, "POST", { decision }); } catch (error) { problem = error; }
+    reopen(problem);
+} });
 // One change the agent wants to make, or made.
-function changeCard(id, change) {
-    const act = (textContent, decision, className = "") => make("button", { type: "button", textContent, className, async onclick() {
-        for (const button of card.querySelectorAll("button")) button.disabled = true;
-        try { await helper(`/agents/${id}/changes/${change.id}`, "POST", { decision }); await reopen(); } catch (error) { await reopen(); fail(error, false); }
-    } });
-    const count = mark => { const { length } = change.lines.filter(line => line[0] === mark); return length + (length === 1 ? " line" : " lines"); };
+function changeCard(id, change, busy) {
+    const count = [["+", "added"], ["-", "removed"]].map(([mark, word]) => [change.lines.filter(line => line[0] === mark).length, word]).filter(([lines]) => lines)
+        .map(([lines, word], index) => `${lines} ${index ? "" : lines === 1 ? "line " : "lines "}${word}`).join(", ");
     const waiting = change.state === "waiting", kinds = { "-": "del", "+": "ins", " ": "span" };
-    const title = `${waiting ? change.created ? "Create" : "Change" : change.created ? "New file" : "Change to"} ${change.path} (${change.created ? count("+") : `${count("+")} added, ${count("-")} removed`})`;
+    const title = `${waiting ? change.created ? "Create" : "Change" : change.created ? "New file" : "Change to"} ${change.path} (${count})`;
     const lines = make("pre", { tabIndex: 0, ariaLabel: `Lines from ${change.line}. Removed lines start with minus, added lines with plus.` },
         ...change.lines.map(line => make(kinds[line[0]], { textContent: line + "\n" })));
-    const card = make("div", { className: "change" }, ...(waiting
-        ? [make("b", { textContent: title }), lines, make("div", {}, act("Approve", "approve"), act("Reject", "reject", "quiet"))]
+    const outcome = change.state === "failed" ? `Not saved. ${change.problem}` : outcomes[change.state] + (change.auto && change.state === "saved" ? " without asking" : "");
+    return make("div", { className: "change" }, ...(waiting
+        ? [make("b", { textContent: title }), lines, ...(change.always ? [make("small", { textContent: "Hidden files, programs and instructions for AI tools always need your approval." })] : []),
+            make("div", {}, act(id, [change], "Approve", "approve"), act(id, [change], "Reject", "reject", "quiet"))]
         : [make("details", {}, make("summary", { textContent: title }), lines),
-            make("div", {}, make("small", { textContent: change.state === "failed" ? `Not saved. ${change.problem}` : outcomes[change.state] }), ...(change.state === "saved" ? [act("Undo", "undo", "quiet")] : []))]));
-    return card;
+            make("div", {}, make("small", { textContent: outcome }), ...(change.state === "saved" && !busy ? [act(id, [change], "Undo", "undo", "quiet")] : []))]));
 }
 
 // Draws the conversation, then keeps asking for more while the agent answers. Closing the panel loses nothing.
@@ -182,13 +191,15 @@ async function chat(harnesses, id) {
             drawn = text;
             log.replaceChildren(...messages.flatMap((entry, index) => {
                 const waiting = agent.busy && index === messages.length - 1;
+                const saved = (entry.changes ?? []).filter(change => change.state === "saved");
                 const steps = entry.steps ?? [], step = textContent => make("p", { className: "note", textContent });
                 return [
                     ...(steps.length > 1 ? [make("details", {}, make("summary", { textContent: waiting ? steps.at(-1) : `Looked in your folders ${steps.length} times` }), ...steps.map(step))] : steps.map(step)),
                     ...(entry.text ? [make("p", { className: entry.from, textContent: entry.text })] : []),
                     ...(entry.error ? [make("p", { className: "note", textContent: entry.error }, ...(entry.command ? [make("code", { textContent: entry.command })] : []))] : []),
                     ...(entry.stopped ? [make("p", { className: "note", textContent: "Stopped." })] : []),
-                    ...(entry.changes ?? []).map(change => changeCard(id, change)),
+                    ...(entry.changes ?? []).map(change => changeCard(id, change, agent.busy)),
+                    ...(saved.length > 1 && !agent.busy ? [make("div", { className: "change" }, act(id, saved, `Undo all ${saved.length} changes`, "undo", "quiet"))] : []),
                     ...(waiting && !entry.text && !agent.waiting ? [make("p", { className: "note", textContent: agent.name + " is thinking…" })] : []),
                 ];
             }));
@@ -200,9 +211,11 @@ async function chat(harnesses, id) {
         // Shows what the harness says it used, which can differ from what was chosen.
         const using = messages.findLast(entry => entry.using)?.using ?? [];
         $("#using").textContent = [desks[agent.desk].name, label(harnesses, agent.harness), ...using].join(" · ");
-        const [readable, changeable] = [agent.folders ?? [], agent.editable ?? []].map(list => list.map(folder => folder.split("/").at(-1)));
+        const names = list => list.map(folder => folder.split("/").at(-1)).join(", ");
+        const { folders: readable = [], editable: changeable = [], trusted: free = [] } = agent, asking = changeable.filter(folder => !free.includes(folder));
+        const changes = [asking.length && `${names(asking)} when you approve`, free.length && `${names(free)} without asking`].filter(Boolean).join(", and ");
         $("#limits").textContent = readable.length
-            ? `This agent can read ${readable.join(", ")}. ${changeable.length ? `It can change ${changeable.join(", ")} when you approve. It cannot delete files,` : "It cannot change files,"} run commands or browse. It can be wrong.`
+            ? `This agent can read ${names(readable)}. ${changes ? `It can change ${changes}. It cannot delete files,` : "It cannot change files,"} run commands or browse. It can be wrong.`
             : "Chat only: this agent cannot open files, run commands or browse. It can be wrong.";
         $("#change").href = "#edit-" + id;
         $("#send").hidden = agent.busy;
@@ -216,7 +229,7 @@ async function chat(harnesses, id) {
     }
 }
 const talking = () => location.hash.slice(1);
-const reopen = () => open().catch(fail);
+const reopen = problem => open(problem).catch(fail);
 $("#write").onsubmit = async event => {
     event.preventDefault();
     if (!$("#stop").hidden) return;
@@ -237,20 +250,20 @@ $("#find").onclick = () => campus.postMessage({ find: talking() });
 $("#stop").onclick = () => { message.focus(); helper(`/agents/${talking()}/stop`, "POST").catch(fail); };
 $("#fresh").onclick = () => {
     if (log.querySelector(".you") && !confirm("Clear this conversation?" + (log.querySelector(".change") ? " You will no longer be able to undo its changes." : ""))) return;
-    helper(`/agents/${talking()}/messages`, "DELETE").then(reopen).catch(fail);
+    helper(`/agents/${talking()}/messages`, "DELETE").then(() => reopen()).catch(fail);
 };
 
-async function open() {
+async function open(problem) {
     const now = ++visit, page = talking();
     const state = await helper("/agents");
     if (now !== visit) return;
-    fail();
+    fail(problem, !problem);
     if (!page) return list(state);
     if (page === "new") return edit(state);
     if (page.startsWith("edit-")) return edit(state, page.slice(5));
     if (!state.agents.some(agent => agent.id === page)) return location.replace("#");
     return chat(state.harnesses, page);
 }
-$("#problem button").onclick = reopen;
+$("#problem button").onclick = () => reopen();
 window.onhashchange = () => { show(); reopen(); };
 reopen();

@@ -106,9 +106,9 @@ test("a harness reaches the tools through the relay and nothing else", async t =
 });
 
 // Approves everything unless told otherwise, and keeps what the person was shown.
-function editor(folders, editable, answer = () => ({})) {
+function editor(folders, editable, answer = () => ({}), trusted = []) {
     const shown = [], undos = [], problems = [];
-    const { call, list } = folderTools(folders, { editable, async propose(change) {
+    const { call, list } = folderTools(folders, { editable, trusted, async propose(change) {
         shown.push(change);
         return { saved: undo => undos.push(undo), failed: message => problems.push(message), ...await answer(change) };
     } });
@@ -212,4 +212,35 @@ test("the person sees every changed line, including characters that hide", async
     writeFileSync(join(project, "windows.txt"), "one\r\ntwo\r\nthree\r\n");
     await call("edit_file", { path: "project/windows.txt", old_text: "one\ntwo", new_text: "one\n2\n2b" });
     assert.equal(readFileSync(join(project, "windows.txt"), "utf8"), "one\r\n2\r\n2b\r\nthree\r\n");
+});
+
+test("without asking, only ordinary files in the chosen folder are saved straight away", async t => {
+    const { base, project } = home(t), docs = join(project, "docs"), other = join(base, "work/project-two");
+    const { call, shown } = editor([project, docs, other], [project, docs], undefined, [project]);
+    const rule = async (name, input) => { await call(name, input); const { auto, always } = shown.at(-1); return auto ? "saved" : always ? "always asks" : "asks"; };
+    const add = path => rule("create_file", { path, content: "x" }), edit = path => rule("edit_file", { path, old_text: "x", new_text: "xx" });
+    for (const path of ["project/ideas.md", "project/a/b/ideas.md", "project/claude-ideas.md", "project/agents/list.md"]) assert.equal(await add(path), "saved", path);
+    // These can start programs, or tell other AI tools what to do.
+    for (const path of ["project/.vscode/tasks.json", "project/.zshrc", "project/a/.github/workflows/x.yml", "project/CLAUDE.md", "project/claude.MD", "project/a/AGENTS.md", "project/CLAUDE.local.md", "project/GEMINI.md"]) {
+        await rule("create_file", { path, content: "x" }).then(result => assert.equal(result, "always asks", path), error => assert.match(error.message, /already exists/, path));
+    }
+    assert.equal(await edit("project/ideas.md"), "saved");
+    writeFileSync(join(project, "run.sh"), "x");
+    chmodSync(join(project, "run.sh"), 0o744);
+    assert.equal(await edit("project/run.sh"), "always asks");
+    // The real file decides, not the harmless name of a link to it.
+    symlinkSync(join(project, ".vscode"), join(project, "plain"));
+    symlinkSync(join(project, ".zshrc"), join(project, "plain.txt"));
+    assert.equal(await edit("project/plain.txt"), "always asks");
+    assert.equal(await add("project/plain/new.json"), "always asks");
+    // The closest folder decides here too.
+    for (const path of ["project/docs/new.md", "docs/other.md"]) assert.equal(await add(path), "asks", path);
+    await assert.rejects(call("create_file", { path: "project-two/new.txt", content: "x" }), /not change/);
+    // Everything that was closed stays closed.
+    const before = shown.length;
+    for (const path of ["project/.env", "project/.git/hooks/pre-commit", "project/up/new.txt", "project/../new.txt", "project/new.pem"]) await assert.rejects(add(path), undefined, path);
+    await assert.rejects(call("edit_file", { path: "project/link.txt", old_text: "launch", new_text: "x" }));
+    assert.equal(shown.length, before);
+    // A folder that is not editable cannot skip asking either.
+    await assert.rejects(editor([other], [], undefined, [other]).call("create_file", { path: "project-two/new.txt", content: "x" }));
 });

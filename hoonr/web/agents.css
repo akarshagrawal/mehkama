@@ -42,13 +42,15 @@ fieldset#characters { display: grid; grid-template-columns: repeat(8, 1fr); marg
 #log summary { cursor: pointer; overflow-wrap: anywhere }
 #log details p.note { margin: 4px 0 0 16px }
 #folders li select { width: auto; margin: 0; padding: 6px 8px; flex: none }
-#folders li span { flex: 1 }
+#folders li { flex-wrap: wrap }
+#folders li span { flex: 1 0 100% }
 .change { margin: 0 0 10px; padding: 12px; border-radius: 10px; background: #ffffff; border: 1px solid #dcd6e6; overflow-wrap: anywhere }
 .change pre { max-height: 260px; margin: 8px 0; padding: 8px; overflow: auto; border-radius: 6px; background: #faf9fc; font-size: 12px; line-height: 1.5; tab-size: 4; white-space: pre-wrap }
 /* Long lines wrap, so that nothing is hidden to the side of what the person approves. */
 .change :is(del, ins, pre span) { display: block; text-decoration: none }
 .change del { background: #fbe3e8; color: #7d1f38 }
 .change ins { background: #e0f3e6; color: #1c5a33 }
+#log .change > div { margin-top: 6px }
 .change > div { display: flex; align-items: center; gap: 10px }
 .change small { margin: 0 }
 #log .change button { width: auto; margin: 0; padding: 8px 16px }

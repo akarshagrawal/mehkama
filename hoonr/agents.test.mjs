@@ -26,6 +26,9 @@ async function office(t, { home, ...extra } = {}) {
             if (text.endsWith("edit")) for (const [old_text, new_text] of [["hello", "goodbye"], ["goodbye", "farewell"]]) {
                 entry.results.push(await tools.call("edit_file", { path: "one/a.txt", old_text, new_text }).catch(error => error.message));
             }
+            if (text.endsWith("many")) for (let at = 0; at < 32; at++) {
+                entry.results.push(await tools.call("create_file", { path: `one/${at}.txt`, content: "x" }).catch(error => error.message));
+            }
             if (text.endsWith("read")) for (const path of ["one/a.txt", "one/a.txt", "one/.env"]) await tools.call("read_file", { path }).catch(() => {});
             onText("Hello "); onText("there");
         } })]);
@@ -349,4 +352,50 @@ test("a long conversation keeps only its newest messages", async t => {
     assert.equal(JSON.parse(readFileSync(path)).length, 200);
     const [prompt] = next.runs[0].prompts;
     assert.ok(prompt.length < 61000 && prompt.includes("199 xxx") && !prompt.includes("190 xxx"), "only the latest part is sent again");
+});
+
+test("changes save straight away only in folders where the person chose that", async t => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "trust-"))), folder = join(base, "one"), other = join(base, "two"), file = join(folder, "a.txt");
+    t.after(() => rmSync(base, { recursive: true }));
+    mkdirSync(folder);
+    mkdirSync(other);
+    writeFileSync(file, "hello");
+    const { call, make, last, runs, say } = await office(t);
+    for (const bad of [{ folders: [folder], trusted: [folder] }, { folders: [folder, other], editable: [folder], trusted: [other] }, { folders: [folder], editable: [folder], trusted: "all" }]) {
+        assert.equal((await call("POST", "/agents", { ...fern, desk: 3, ...bad })).status, 400, JSON.stringify(bad));
+    }
+    const { id } = await make({ folders: [folder, other], editable: [folder, other], trusted: [folder] });
+    const undo = change => call("POST", `/agents/${id}/changes/${change.id}`, { decision: "undo" });
+    const { changes: [first, second] } = await say(id, "edit");
+    assert.deepEqual([first, second].map(change => [change.state, change.auto]), [["saved", true], ["saved", true]]);
+    assert.deepEqual(runs[0].results, ["one/a.txt is saved.", "one/a.txt is saved."]);
+    assert.equal(readFileSync(file, "utf8"), "farewell");
+    assert.match(runs[0].instructions, /You can change files in: one, two\. In one, changes are saved straight away[^]*The person sees each change in two and approves/);
+    const early = await undo(first);
+    assert.equal(early.status, 409);
+    assert.match(early.data.error, /Undo the later change first/);
+    assert.equal(readFileSync(file, "utf8"), "farewell");
+    // Undoing waits until the agent has stopped writing.
+    await call("POST", `/agents/${id}/messages`, { text: "wait" });
+    assert.match((await undo(second)).data.error, /still answering/);
+    await call("POST", `/agents/${id}/stop`);
+    await wait(async () => !(await last(id)).agent.busy);
+    for (const change of [second, first]) assert.equal((await undo(change)).status, 200);
+    assert.equal(readFileSync(file, "utf8"), "hello");
+    // An agent that runs away is stopped by the limit, and nothing it did is out of reach.
+    const { changes } = await say(id, "many");
+    assert.equal(changes.length, 30);
+    assert.match(runs.at(-1).results.at(-1), /enough changes/);
+    for (const change of changes.toReversed()) assert.equal((await undo(change)).status, 200);
+    assert.deepEqual(readdirSync(folder), ["a.txt"]);
+    // Going back to asking applies from the next message. Agents saved before this rule existed always ask.
+    const { id: _, ...settings } = (await call("GET", "/agents")).data.agents[0];
+    for (const trusted of [[], undefined]) {
+        assert.equal((await call("PUT", "/agents/" + id, { ...settings, trusted })).status, 200);
+        await call("POST", `/agents/${id}/messages`, { text: "edit" });
+        await wait(async () => (await last(id)).agent.waiting);
+        assert.equal(readFileSync(file, "utf8"), "hello");
+        await call("POST", `/agents/${id}/stop`);
+        await wait(async () => !(await last(id)).agent.busy);
+    }
 });
