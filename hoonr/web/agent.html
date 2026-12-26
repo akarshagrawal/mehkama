@@ -18,7 +18,7 @@
     const campus = new BroadcastChannel("mehkama-agents");
     function draw() {
         const agent = new URLSearchParams(location.hash.slice(1));
-        document.querySelector("p").textContent = "AI · " + agent.get("name") + (agent.has("busy") ? " …" : "");
+        document.querySelector("p").textContent = "AI · " + agent.get("name") + (agent.has("waiting") ? " · needs you" : agent.has("busy") ? " …" : "");
         document.body.classList.toggle("busy", agent.has("busy"));
         // This page covers the character, so a click here cannot reach the map. Use it to open the chat.
         document.body.onclick = () => campus.postMessage({ open: agent.get("id") });

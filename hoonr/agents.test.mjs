@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { createHelper } from "./agents/server.mjs";
 
@@ -12,10 +12,10 @@ const fern = { name: "Fern", character: "fern", desk: 0, instructions: "Greet pe
 const wait = async ready => { for (let i = 0; i < 200; i++) { if (await ready()) return; await new Promise(done => setTimeout(done, 5)); } assert.fail("took too long"); };
 
 // A stand-in harness: "wait" never answers, "login" fails as a signed-out harness does.
-async function office(t, extra = {}) {
-    const folder = mkdtempSync(join(tmpdir(), "helper-")), file = join(folder, "agents.json"), runs = [];
-    const run = async (harness, { instructions, options, signal }, use) => {
-        const entry = { harness, instructions, options, prompts: [], stopped: false };
+async function office(t, { home, ...extra } = {}) {
+    const folder = home ?? mkdtempSync(join(tmpdir(), "helper-")), file = join(folder, "agents.json"), runs = [];
+    const run = async (harness, { instructions, options, signal, tools }, use) => {
+        const entry = { harness, instructions, options, tools, prompts: [], results: [], stopped: false };
         if (signal) runs.push(entry);
         const aborted = new Promise((_, reject) => signal?.addEventListener("abort", () => { entry.stopped = true; setTimeout(reject, 2, signal.reason); }));
         return Promise.race([aborted, use({ config, async send(text, onText) {
@@ -23,12 +23,17 @@ async function office(t, extra = {}) {
             if (text.endsWith("login")) throw new Error("Authentication required");
             // A stopped harness first drops its connection, then reports why.
             if (text.endsWith("wait")) await new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("ACP connection closed"))));
+            if (text.endsWith("edit")) for (const [old_text, new_text] of [["hello", "goodbye"], ["goodbye", "farewell"]]) {
+                entry.results.push(await tools.call("edit_file", { path: "one/a.txt", old_text, new_text }).catch(error => error.message));
+            }
+            if (text.endsWith("read")) for (const path of ["one/a.txt", "one/a.txt", "one/.env"]) await tools.call("read_file", { path }).catch(() => {});
             onText("Hello "); onText("there");
         } })]);
     };
     const server = createHelper({ file, run, ...extra });
     await new Promise(done => server.listen(0, "127.0.0.1", done));
-    t.after(async () => { await server.stopAgents(); server.closeAllConnections(); server.close(); rmSync(folder, { recursive: true }); });
+    const stop = async () => { await server.stopAgents(); server.closeAllConnections(); server.close(); };
+    t.after(async () => { await stop(); rmSync(folder, { recursive: true, force: true }); });
     const call = (method, path, body, headers = {}) => new Promise((resolve, reject) => {
         const req = request({ port: server.address().port, method, path, headers: { host: "localhost:8788", origin: "http://localhost:8787", ...headers } }, async res => {
             let text = "";
@@ -44,7 +49,7 @@ async function office(t, extra = {}) {
         await wait(async () => !(await last(id)).agent.busy);
         return (await last(id)).messages.at(-1);
     };
-    return { call, make, last, say, runs, file };
+    return { call, make, last, say, runs, file, stop, home: folder };
 }
 
 test("only the campus page can reach the helper", async t => {
@@ -136,4 +141,212 @@ test("an idle agent stops on its own", async t => {
     const { id } = await make();
     await say(id, "Hi");
     await wait(() => runs[0].stopped);
+});
+
+test("an agent gets only the folders it was given, and the chat shows what it opened", async t => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "work-")));
+    t.after(() => rmSync(base, { recursive: true }));
+    for (const folder of ["one", "two", "more/one"]) mkdirSync(join(base, folder), { recursive: true });
+    for (const file of ["a.txt", ".env"]) writeFileSync(join(base, "one", file), "hello");
+    const { call, make, last, say, runs } = await office(t);
+    const { id, folders } = await make({ folders: [join(base, "one") + "/", join(base, "one")] });
+    assert.deepEqual(folders, [join(base, "one")]);
+    assert.deepEqual((await say(id, "read")).steps, ["Read one/a.txt"]);
+    assert.match(runs[0].instructions, /can read the files in these folders: one\.[^]*You cannot change files/);
+    assert.ok(!runs[0].instructions.includes(base), "agents must not learn where folders are");
+    for (const bad of ["one", ["/"], ["~"], [join(base, "missing")], [join(base, "one/a.txt")], [join(base, "one"), join(base, "more/one")], Array(6).fill(join(base, "one"))]) {
+        assert.equal((await call("PUT", "/agents/" + id, { ...fern, folders: bad })).status, 400, JSON.stringify(bad));
+    }
+    // Taking the folder away ends the session that had it.
+    assert.equal((await call("PUT", "/agents/" + id, { ...fern, folders: [] })).status, 200);
+    assert.equal(runs[0].stopped, true);
+    await say(id, "Hi");
+    assert.equal(runs[1].tools, undefined);
+    assert.match(runs[1].instructions, /cannot run commands, open files or browse/);
+    assert.deepEqual((await last(id)).messages.at(-1).steps, []);
+});
+
+test("choosing folders opens one window at a time and refuses unsuitable folders", async t => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "pick-")));
+    t.after(() => rmSync(base, { recursive: true }));
+    let done;
+    const { call } = await office(t, { choose: () => new Promise((resolve, reject) => { done = { resolve, reject }; }) });
+    const pick = async finish => {
+        done = undefined;
+        const result = call("POST", "/folders");
+        await wait(() => done);
+        finish(done);
+        return result;
+    };
+    assert.deepEqual((await pick(({ resolve }) => resolve([base]))).data, { folders: [base] });
+    assert.deepEqual((await pick(({ resolve }) => resolve([]))).data, { folders: [] });
+    assert.deepEqual((await pick(({ resolve }) => resolve())).data, { typed: true });
+    assert.equal((await pick(({ resolve }) => resolve(["/"]))).status, 400);
+    assert.equal((await pick(({ reject }) => reject(new Error("killed")))).status, 500);
+    done = undefined;
+    const first = call("POST", "/folders");
+    await wait(() => done);
+    assert.equal((await call("POST", "/folders")).status, 409);
+    done.resolve([]);
+    assert.equal((await first).status, 200);
+    assert.equal((await call("POST", "/folders", undefined, { origin: "https://evil.example" })).status, 403);
+});
+
+test("a change waits for the person, who can approve, reject, stop or undo it", async t => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "edit-"))), folder = join(base, "one"), file = join(folder, "a.txt");
+    t.after(() => rmSync(base, { recursive: true }));
+    mkdirSync(folder);
+    const reset = () => writeFileSync(file, "hello"), content = () => readFileSync(file, "utf8");
+    reset();
+    // Answers may take 60 ms, decisions 400 ms.
+    const { call, make, last, runs, say } = await office(t, { turnLimit: 60, decisionLimit: 400 });
+    assert.equal((await call("POST", "/agents", { ...fern, desk: 3, folders: [], editable: [folder] })).status, 400);
+    const { id } = await make({ folders: [folder], editable: [folder] });
+    const changes = async () => (await last(id)).messages.at(-1).changes;
+    const decide = (change, decision, headers) => call("POST", `/agents/${id}/changes/${change.id}`, { decision }, headers);
+    const waiting = async count => { await wait(async () => (await changes()).length === count && (await changes()).at(-1).state === "waiting"); return (await changes()).at(-1); };
+    const idle = () => wait(async () => !(await last(id)).agent.busy);
+
+    await call("POST", `/agents/${id}/messages`, { text: "edit" });
+    const first = await waiting(1);
+    assert.equal((await last(id)).agent.waiting, true);
+    assert.deepEqual(first.lines, ["-hello", "+goodbye"]);
+    assert.equal(content(), "hello");
+    assert.equal((await decide(first, "approve", { origin: "https://evil.example" })).status, 403);
+    for (const decision of ["yes", undefined, "undo"]) assert.ok((await decide(first, decision)).status >= 400);
+    await new Promise(done => setTimeout(done, 120));
+    assert.equal((await changes())[0].state, "waiting", "deciding does not use up the agent's time");
+    const twice = await Promise.all([decide(first, "approve"), decide(first, "approve"), decide(first, "reject")]);
+    assert.deepEqual(twice.map(result => result.status), [200, 409, 409]);
+    const second = await waiting(2);
+    assert.equal(content(), "goodbye");
+    assert.equal((await decide(second, "reject")).status, 200);
+    await idle();
+    assert.equal(content(), "goodbye");
+    assert.match(runs[0].results[1], /rejected/);
+    assert.deepEqual((await changes()).map(change => change.state), ["saved", "rejected"]);
+    assert.equal((await decide(second, "approve")).status, 409);
+    assert.equal((await decide(second, "undo")).status, 409);
+
+    writeFileSync(file, "mine");
+    assert.equal((await decide(first, "undo")).status, 409);
+    assert.equal(content(), "mine");
+    writeFileSync(file, "goodbye");
+    assert.equal((await decide(first, "undo")).status, 200);
+    assert.equal(content(), "hello");
+    await say(id, "Hi");
+    await say(id, "Hi");
+    assert.deepEqual(runs[0].prompts.slice(1), ["(I have undone your change to one/a.txt.)\n\nHi", "Hi"]);
+
+    // Stopping, and leaving it for too long, save nothing, even if the person approves afterwards.
+    for (const [end, state] of [[() => call("POST", `/agents/${id}/stop`), "cancelled"], [() => call("PUT", "/agents/" + id, fern), undefined], [() => {}, "expired"]]) {
+        await call("POST", `/agents/${id}/messages`, { text: "edit" });
+        const change = await waiting(1);
+        const result = await end();
+        if (!state) { assert.equal(result.status, 409); await call("POST", `/agents/${id}/stop`); }
+        await wait(async () => (await changes())[0].state === (state ?? "cancelled"));
+        assert.equal((await decide(change, "approve")).status, 409);
+        await call("POST", `/agents/${id}/stop`);
+        await idle();
+        assert.equal(content(), "hello");
+    }
+    await call("POST", `/agents/${id}/messages`, { text: "edit" });
+    const lost = await waiting(1);
+    await call("DELETE", `/agents/${id}/messages`);
+    assert.equal((await decide(lost, "approve")).status, 404);
+    assert.equal(content(), "hello");
+});
+
+test("conversations and undo survive a restart and a crash, and are gone once cleared", async t => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "keep-"))), folder = join(base, "one"), file = join(folder, "a.txt");
+    t.after(() => rmSync(base, { recursive: true }));
+    mkdirSync(folder);
+    writeFileSync(file, "hello");
+    const first = await office(t), { id } = await first.make({ folders: [folder], editable: [folder] });
+    const chats = join(first.home, "chats"), saved = join(chats, id + ".json");
+    const settle = async ({ call, last }, count, decision) => {
+        const latest = async () => (await last(id)).messages.at(-1).changes;
+        await wait(async () => (await latest()).length === count && (await latest()).at(-1).state === "waiting");
+        const change = (await latest()).at(-1);
+        if (decision) assert.equal((await call("POST", `/agents/${id}/changes/${change.id}`, { decision })).status, 200);
+        return change.id;
+    };
+    await first.say(id, "Remember 42");
+    await first.call("POST", `/agents/${id}/messages`, { text: "edit" });
+    const change = await settle(first, 1, "approve");
+    // What a crash would leave behind while the second change is still waiting.
+    await settle(first, 2);
+    const crashed = join(base, "crashed");
+    cpSync(first.home, crashed, { recursive: true });
+    await settle(first, 2, "reject");
+    await wait(async () => !(await first.last(id)).agent.busy);
+    const before = (await first.last(id)).messages;
+    assert.equal(statSync(saved).mode & 0o777, 0o600);
+    assert.equal(statSync(chats).mode & 0o777, 0o700);
+    assert.ok(!JSON.stringify(before).includes("print"), "the page does not get what undo needs");
+    await first.stop();
+
+    const second = await office(t, { home: first.home });
+    assert.deepEqual((await second.last(id)).messages, before);
+    await second.say(id, "What did I say?");
+    assert.match(second.runs[0].prompts[0], /^Our conversation so far:\nMe: Remember 42\nYou: Hello there\nMe: edit\nYou: Hello there\n\(Your change to one\/a\.txt was saved\.\)\n\(Your change to one\/a\.txt was rejected\.\)\n\nMy new message:\nWhat did I say\?$/);
+    const undo = ({ call }) => call("POST", `/agents/${id}/changes/${change}`, { decision: "undo" });
+    writeFileSync(file, "mine");
+    assert.equal((await undo(second)).status, 409);
+    assert.equal(readFileSync(file, "utf8"), "mine");
+    writeFileSync(file, "goodbye");
+    assert.equal((await undo(second)).status, 200);
+    assert.equal(readFileSync(file, "utf8"), "hello");
+
+    // After the crash, the change that was waiting can no longer be approved, and the one that was saved can be undone.
+    writeFileSync(file, "goodbye");
+    const third = await office(t, { home: crashed }), found = await third.last(id);
+    assert.equal(found.agent.busy || found.agent.waiting, false);
+    assert.equal(found.messages.at(-1).stopped, true);
+    assert.deepEqual(found.messages.at(-1).changes.map(item => item.state), ["saved", "cancelled"]);
+    assert.equal((await third.call("POST", `/agents/${id}/changes/${found.messages.at(-1).changes[1].id}`, { decision: "approve" })).status, 409);
+    assert.equal((await undo(third)).status, 200);
+    assert.equal(readFileSync(file, "utf8"), "hello");
+    await third.stop();
+
+    // A damaged conversation is set aside. It never stops the helper or the other agents.
+    for (const damaged of ["", "[{", "{}", "[null]"]) {
+        writeFileSync(join(crashed, "chats", id + ".json"), damaged);
+        const again = await office(t, { home: crashed });
+        assert.deepEqual((await again.last(id)).messages, []);
+        assert.equal(readFileSync(join(crashed, "chats", id + ".json.broken"), "utf8"), damaged);
+        await again.stop();
+    }
+
+    // Clearing while the agent answers must not bring the conversation back when that answer ends.
+    writeFileSync(saved + ".tmp", "left over");
+    await second.call("POST", `/agents/${id}/messages`, { text: "wait" });
+    assert.ok(existsSync(saved));
+    assert.equal((await second.call("DELETE", `/agents/${id}/messages`)).status, 200);
+    await second.stop();
+    assert.deepEqual(readdirSync(chats), []);
+    const fourth = await office(t, { home: first.home });
+    assert.deepEqual((await fourth.last(id)).messages, []);
+    await fourth.say(id, "Hi");
+    assert.equal(fourth.runs[0].prompts[0], "Hi");
+    assert.equal((await fourth.call("DELETE", "/agents/" + id)).status, 200);
+    await fourth.stop();
+    assert.deepEqual(readdirSync(chats), []);
+});
+
+test("a long conversation keeps only its newest messages", async t => {
+    const { make, last, say, file, stop } = await office(t), { id } = await make();
+    await say(id, "Hi");
+    await stop();
+    const path = join(dirname(file), "chats", id + ".json");
+    writeFileSync(path, JSON.stringify(Array.from({ length: 200 }, (_, at) => ({ from: at % 2 ? "agent" : "you", text: `${at} ` + "x".repeat(9000) }))));
+    const next = await office(t, { home: dirname(file) });
+    await next.say(id, "newest");
+    const { messages } = await next.last(id);
+    assert.equal(messages.length, 200);
+    assert.equal(messages[0].text.split(" ")[0], "2");
+    assert.equal(messages.at(-2).text, "newest");
+    assert.equal(JSON.parse(readFileSync(path)).length, 200);
+    const [prompt] = next.runs[0].prompts;
+    assert.ok(prompt.length < 61000 && prompt.includes("199 xxx") && !prompt.includes("190 xxx"), "only the latest part is sent again");
 });

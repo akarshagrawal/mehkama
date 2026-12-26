@@ -90,8 +90,8 @@ async function updateSeats() {
     const wanted = new Map((found ?? []).map(agent => [`agent-${agent.id}-${agent.desk}-${agent.character}`, agent]));
     for (const [key, { leave }] of seated) if (!wanted.has(key)) { leave(); seated.delete(key); }
     for (const [key, agent] of wanted) {
-        const { id, name, busy } = agent;
-        const url = new URL("agent.html#" + new URLSearchParams({ id, name, ...(busy && { busy }) }), import.meta.url).href;
+        const { id, name, busy, waiting } = agent;
+        const url = new URL("agent.html#" + new URLSearchParams({ id, name, ...(busy && { busy }), ...(waiting && { waiting }) }), import.meta.url).href;
         const known = seated.get(key) ?? sit(agent, key, url);
         if (known.url && known.url !== url) known.site.url = url;
         seated.set(key, { ...known, url, name });

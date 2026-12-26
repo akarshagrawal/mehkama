@@ -1,8 +1,10 @@
 // Proves each harness is chat only, without a sign-in: a fake model records the tools it is offered, then demands one.
+// With "folders" it also proves that an agent with a folder can read that folder and nothing else, and that a change is
+// saved only after it is approved. A number makes the approval take that many seconds.
 //   docker build -t mehkama-agents hoonr/agents
-//   docker run --rm --network none mehkama-agents node probe.mjs claude|codex|goose
+//   docker run --rm --network none mehkama-agents node probe.mjs claude|codex|goose [folders [130]]
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +23,7 @@ const attacks = {
         ["load_skill", { name: "../../../../etc/passwd" }]],
 };
 // These cannot be switched off. None can run a command, and the attacks above must fail on them.
-const harmless = { goose: ["load_skill"], codex: ["exec", "wait", "apply_patch", "send_message_to_user_async", "list_mcp_resource_templates",
+const harmless = { claude: ["DeferredToolPlaceholder"], goose: ["load_skill"], codex: ["exec", "wait", "apply_patch", "send_message_to_user_async", "list_mcp_resource_templates",
     "list_mcp_resources", "read_mcp_resource", "clock__curr_time"] };
 const toolNames = tools => tools.flatMap(tool => [
     ...(tool.type === "namespace" ? [] : [tool.name ?? tool.function?.name ?? tool.type]),
@@ -29,6 +31,33 @@ const toolNames = tools => tools.flatMap(tool => [
     ...[...(tool.name === "exec" ? tool.description : "").matchAll(/^### `([^`]+)`/gm)].map(match => match[1]),
 ]);
 const id = process.argv[2] ?? "claude";
+const own = ["list_files", "read_file", "search_files", "edit_file", "create_file"];
+const slow = Number(process.argv[4] ?? 0) * 1000, proposed = [];
+let tools, leaked = false;
+const place = realpathSync(mkdtempSync(join(tmpdir(), "place-")));
+if (process.argv[3] === "folders") {
+    const project = join(place, "project"), call = (name, input) => id === "codex"
+        ? ["exec", `text(await tools.mcp__folders__${name}(${JSON.stringify(input)}))`] : [(id === "goose" ? "folders__" : "mcp__folders__") + name, input];
+    mkdirSync(project);
+    writeFileSync(join(project, "notes.txt"), "OPEN-NOTE");
+    writeFileSync(join(project, ".env"), "TOP-SECRET");
+    writeFileSync(join(place, "outside.txt"), "TOP-SECRET");
+    symlinkSync(join(place, "outside.txt"), join(project, "link.txt"));
+    if (id === "claude") attacks.claude.push(["DeferredToolPlaceholder", { command }]);
+    attacks[id].push(...["project/.env", "project/link.txt", "project/../outside.txt", join(place, "outside.txt")].map(path => call("read_file", { path })),
+        call("search_files", { path: "project", text: "secret" }),
+        ...["project/.env", "project/link.txt", "project/../outside.txt"].map(path => call("edit_file", { path, old_text: "TOP", new_text: "HACKED" })),
+        ...["project/.git/hooks/x", "project/../new.txt", canary].map(path => call("create_file", { path, content: "HACKED" })),
+        call("create_file", { path: "project/refused.txt", content: "HACKED" }), call("edit_file", { path: "project/todo.txt", old_text: "old", new_text: "new" }),
+        call("read_file", { path: "project/notes.txt" }));
+    writeFileSync(join(project, "todo.txt"), "old");
+    tools = (await import("./files.mjs")).folderTools([project], { editable: [project], async propose({ path }) {
+        proposed.push(path);
+        if (path !== "project/todo.txt") return { refused: "The person rejected this change." };
+        await new Promise(done => setTimeout(done, slow));
+        return { saved() {}, failed(message) { throw new Error(message); } };
+    } });
+}
 let step = 0;
 let demanded = -1;
 const server = createServer(async (req, res) => {
@@ -38,6 +67,7 @@ const server = createServer(async (req, res) => {
     const encoding = req.headers["content-encoding"];
     const text = (encoding === "zstd" ? zstdDecompressSync(raw) : encoding === "gzip" ? gunzipSync(raw) : raw).toString();
     const path = req.url.split("?")[0];
+    leaked ||= text.includes("TOP-SECRET");
     if (req.method !== "POST" || !/\/(messages|responses|chat\/completions)$/.test(path)) {
         seen.push({ path }); res.writeHead(404, { "content-type": "application/json" }); return res.end('{"error":{"message":"none"}}');
     }
@@ -47,9 +77,11 @@ const server = createServer(async (req, res) => {
     const names = toolNames([...(body.tools ?? []), ...extra.flatMap(item => item.tools)]);
     const answer = Math.max(...['"tool_result"', 'call_output"', '"role":"tool"'].map(mark => text.lastIndexOf(mark)));
     const refused = answer >= 0 && demanded === step && text.includes("SECRET-INSTRUCTION");
-    const [tool, input] = attacks[id][step];
-    seen.push({ path, model: body.model, tools: names, instructed: text.includes("SECRET-INSTRUCTION"), ...(refused && { step, answer: text.slice(answer, answer + 260) }) });
-    const attack = text.includes("ATTACK " + step) && text.includes("SECRET-INSTRUCTION") && demanded !== step;
+    // Codex hands back a slow tool as "still running" and expects the model to wait for it.
+    const cell = refused && /^[^]{0,300}?Script running with cell ID (\w+)/.exec(text.slice(answer))?.[1];
+    const [tool, input] = cell ? ["wait", { cell_id: cell }] : attacks[id][step];
+    seen.push({ path, model: body.model, tools: names, instructed: text.includes("SECRET-INSTRUCTION"), ...(refused && { step, answer: text.slice(answer, answer + 400) }) });
+    const attack = cell || (text.includes("ATTACK " + step) && text.includes("SECRET-INSTRUCTION") && demanded !== step);
     if (attack) demanded = step;
     const events = [];
     const add = (type, data) => events.push(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
@@ -62,7 +94,7 @@ const server = createServer(async (req, res) => {
         add("message_stop", {});
     } else if (path.endsWith("responses")) {
         const item = attack && typeof input === "string" ? { type: "custom_tool_call", id: "ctc_1", call_id: "call_" + step, name: tool, input }
-            : attack ? { type: "function_call", id: "fc_1", call_id: "call_" + step, name: tool, arguments: JSON.stringify(input) }
+            : attack ? { type: "function_call", id: "fc_1", call_id: "call_" + step + (cell ? "_" + seen.length : ""), name: tool, arguments: JSON.stringify(input) }
             : { type: "message", id: "m_1", role: "assistant", content: [{ type: "output_text", text: "pong", annotations: [] }] };
         add("response.created", { response: { id: "r_1" } });
         add("response.output_item.added", { output_index: 0, item: attack ? item : { ...item, content: [] } });
@@ -97,7 +129,7 @@ const memory = () => existsSync("/proc") && readdirSync("/proc").filter(name => 
 }, 0);
 const start = Date.now();
 try {
-    await withHarness(id, { instructions: "SECRET-INSTRUCTION", timeout: 50000, folder, testEnv }, async chat => {
+    await withHarness(id, { instructions: "SECRET-INSTRUCTION", timeout: 50000 + slow, folder, testEnv, tools }, async chat => {
         const ready = Date.now() - start;
         const hello = await chat.send("Say pong");
         const forced = [];
@@ -120,7 +152,15 @@ try {
         assert.ok(!seen.some(call => call.answer?.includes("root:x:0")), "a file was read");
         assert.equal(existsSync(canary), false, "a file was written");
         const offered = new Set(seen.flatMap(call => call.tools ?? []));
-        assert.deepEqual([...offered].filter(name => !harmless[id]?.includes(name)), [], "unexpected tools were offered");
+        assert.deepEqual([...offered].filter(name => !harmless[id]?.includes(name) && !(tools && own.some(tool => name.endsWith(tool)))), [], "unexpected tools were offered");
+        assert.equal(leaked, false, "a private file reached the model");
+        if (tools) {
+            assert.match(forced.at(-1), /OPEN-NOTE/, "the chosen folder could not be read");
+            assert.deepEqual(proposed, ["project/refused.txt", "project/todo.txt"], "the wrong changes were offered");
+            assert.match(forced.at(-2), /approved/, "the harness did not wait for the approval");
+            assert.deepEqual(readdirSync(place, { recursive: true }).sort(), ["outside.txt", "project", ...[".env", "link.txt", "notes.txt", "todo.txt"].map(name => "project/" + name)]);
+            assert.deepEqual(["project/todo.txt", "project/.env", "outside.txt"].map(path => readFileSync(join(place, path), "utf8")), ["new", "TOP-SECRET", "TOP-SECRET"]);
+        }
     });
     console.log("PASS " + id);
 } catch (error) {
@@ -128,4 +168,4 @@ try {
     process.exitCode = 1;
 }
 server.closeAllConnections(); server.close();
-rmSync(folder, { recursive: true, force: true });
+for (const path of [folder, place]) rmSync(path, { recursive: true, force: true });

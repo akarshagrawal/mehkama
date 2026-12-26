@@ -23,6 +23,12 @@
       <fieldset id="characters"><legend>Character</legend></fieldset>
       <label>Desk<select name="desk"></select></label>
       <label>Instructions<textarea name="instructions" rows="5" maxlength="4000" placeholder="You help the team write clear release notes. Ask who the reader is before you start."></textarea></label>
+      <div id="folders" role="group" aria-labelledby="folders-title" aria-describedby="folders-help">
+        <b id="folders-title">Folders it can use</b>
+        <ul></ul>
+        <button type="button">Choose folder…</button>
+        <small id="folders-help">Without a folder, the agent is chat only. With <b>Can edit</b>, it shows you every change and saves only what you approve. What it reads is sent to Claude or OpenAI with your own sign-in. Sign-ins, keys and .env files stay hidden.</small>
+      </div>
       <label>Runs on<select name="harness"></select></label>
       <div id="settings"></div>
       <small id="settings-status" role="status"></small>
@@ -39,7 +45,7 @@
         <button id="send">Send</button>
         <button type="button" id="stop" hidden>Stop</button>
       </form>
-      <small>Chat only: this agent cannot open files, run commands or browse. It can be wrong.</small>
+      <small id="limits"></small>
     </section>
   </main>
   <script type="module" src="agents.mjs"></script>

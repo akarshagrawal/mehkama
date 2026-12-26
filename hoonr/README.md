@@ -70,7 +70,9 @@ Use the Hoonr Compose project for this office. The root Compose file starts upst
 
 Choose **Agents** in the campus to make an agent. Give it a name, a character, a desk and instructions, then choose Claude or OpenAI Codex, a model and a reasoning level. The agent appears at its desk in Hoonr HQ. Walk up and press Space, or click it, to chat. **Show me in the office** in its chat walks you there from any room. You can switch harness at any time and the conversation continues.
 
-A small helper on your computer runs the agents with your own sign-in, so only you see them and they work only while the helper is running. Agents are chat only. They cannot open files, run commands or browse.
+A small helper on your computer runs the agents with your own sign-in, so only you see them and they work only while the helper is running. They cannot run commands or browse.
+
+An agent is chat only until you choose folders in its settings. **Choose folder** opens the Mac folder window. On other systems it asks for the path. It can then list, read and search text files in those folders, and the chat shows what it opened. Set a folder to **Can edit** to let it change and create text files there. The chat shows each change, and only what you approve is saved. **Undo** puts a file back, unless the file has changed again. Agents cannot delete files. What it reads goes to Claude or OpenAI with your own sign-in. It cannot follow a link out of a folder, and it never sees `.env` files, keys, sign-ins or `.git`, whichever folder they are in. This works by file name, so a password inside an ordinary file is not hidden. Your whole home folder and most of `~/Library` cannot be chosen. All of these limits are in `agents/files.mjs` and apply to every harness, whose own file and command tools stay off.
 
 Each harness keeps its sign-in in its own folder under `~/.mehkama`, so agents do not inherit the connectors, hooks or API keys of your everyday Claude or Codex. Mehkama does not read or copy the sign-in. For Codex, choose **Sign in with ChatGPT** to use your plan.
 
@@ -85,7 +87,7 @@ mkdir -p "$HOME/.mehkama/codex" && CODEX_HOME="$HOME/.mehkama/codex" codex login
 npm start --prefix hoonr/agents
 ```
 
-Agents are saved in `~/.mehkama/agents.json`. Conversations are kept only until the helper stops. The helper listens on `localhost:8788` and answers only the campus page at `localhost:8787`. It runs at most two agents at once, stops an agent after five idle minutes, ends any answer that takes over three minutes, and allows 60 messages an hour.
+Agents are saved in `~/.mehkama/agents.json` and their conversations in `~/.mehkama/chats`, readable only by your account. A conversation keeps its last 200 messages, with the parts of files that the agent changed, so that **Undo** still works after a restart. **New chat** deletes it. The helper listens on `localhost:8788` and answers only the campus page at `localhost:8787`. It runs at most two agents at once, stops an agent after five idle minutes, ends any answer that takes over three minutes, and allows 60 messages an hour.
 
 To check the harnesses themselves:
 
@@ -94,6 +96,7 @@ To check the harnesses themselves:
 node hoonr/agents/ask.mjs claude codex
 
 # Check that no harness can run commands, touch files or inherit connectors. Needs no sign-in. Repeat with codex and goose.
+# Add "folders" to also check that an agent with a folder stays inside it.
 docker build -t mehkama-agents hoonr/agents
 docker run --rm --network none mehkama-agents node probe.mjs claude
 ```
