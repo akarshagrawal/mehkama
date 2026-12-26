@@ -2,6 +2,19 @@
 
 [Enter the local office](http://localhost:8787/) with Chrome on this Mac. Choose a display name and avatar, then review the camera and microphone settings. Use arrow keys or WASD to move. A second browser profile or incognito window can join as a second person. Walk close to trigger a proximity conversation.
 
+## Office chat and calls
+
+Open **Office chat** at the bottom left. The badge counts unread messages. Press **Esc** while typing to minimize the panel.
+
+- **Room** reaches visitors on the same map, including people off screen. Each building and the garden have separate conversations.
+- **Direct message** targets the selected visitor in view. If they leave your view, sending pauses. Display names are self-selected, so check who you are talking to before sharing anything sensitive.
+- **Invite to an audio or video chat** sends a request. Choosing **Walk over to join** moves your avatar beside the sender. You can ignore a request and keep typing. If someone moves away during the walk, move closer to reconnect.
+- **Nearby chat** opens the built-in chat for your circle. Proximity calls are open to people who approach, even when the invitation was direct. Up to four people can talk at once. Use the top bar to mute, toggle video or share your screen. Leave the circle to disconnect.
+
+Room and direct messages use the local office connection. The panel holds the last 100 messages in memory and clears them on a map change or reload. There is no offline delivery. Teams is separate and optional.
+
+If your video tile shows **Turn on**, away mode has paused your devices. Use that button when you're ready to resume. If camera or audio is still unavailable, check the browser's site permissions for localhost and the device selected in the media settings.
+
 ## Explore the campus
 
 Choose **Campus** in the top bar to jump to a room or a numbered destination. You can also walk north through any of the four garden doors. Follow the small white arrows at the bottom of each interior to return. All five maps have their own collision grid and avatar scale. People in different buildings are in different proximity rooms.

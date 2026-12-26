@@ -123,3 +123,11 @@ new BroadcastChannel("mehkama-agents").onmessage = ({ data }) => {
     else if (data.find) find(data.find).catch(console.error);
     else update();
 };
+
+// Each map owns one live chat panel. WorkAdventure disposes it on room changes.
+await WA.ui.website.open({
+    url: new URL("talk.html", import.meta.url).href, allowApi: true,
+    position: { horizontal: "left", vertical: "bottom" },
+    size: { width: "172px", height: "60px" },
+    margin: { left: "8px", bottom: "8px" },
+});
